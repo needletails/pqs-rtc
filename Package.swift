@@ -24,7 +24,7 @@ let package = Package(
 //        .package(url: "https://github.com/needletails/needletail-media-kit.git", from: "1.1.0"),
         .package(path: "../needletail-media-kit"),
         .package(path: "../double-ratchet-kit")
-//        .package(url: "https://github.com/needletails/double-ratchet-kit.git", from: "4.0.0"),
+//        .package(url: "https://github.com/needletails/double-ratchet-kit.git", from: "4.2.0"),
     ],
     targets: [
         .target(
