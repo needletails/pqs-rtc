@@ -21,10 +21,8 @@ let package = Package(
         .package(url: "https://github.com/needletails/needletail-logger.git", from: "3.2.1"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.4"),
         .package(url: "https://github.com/needletails/needletail-algorithms.git", from: "2.0.5"),
-//        .package(url: "https://github.com/needletails/needletail-media-kit.git", from: "1.1.0"),
-        .package(path: "../needletail-media-kit"),
-        .package(path: "../double-ratchet-kit")
-//        .package(url: "https://github.com/needletails/double-ratchet-kit.git", from: "4.2.0"),
+        .package(url: "https://github.com/needletails/needletail-media-kit.git", branch: "migrate/to-apple-os-26-base"),
+        .package(url: "https://github.com/needletails/double-ratchet-kit.git", branch: "migrate/away-from-needletails-swift-crypto"),
     ],
     targets: [
         .target(
