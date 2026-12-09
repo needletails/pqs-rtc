@@ -1420,25 +1420,49 @@ public final class AndroidRTCClient: @unchecked Sendable {
         // SKIP INSERT:   val obs = RTCClientPeerObserver(this@AndroidRTCClient)
         // SKIP INSERT:   this@AndroidRTCClient.observer = obs
         // SKIP INSERT:   if (pqsrtc.module.AndroidRTCViewSupport.verboseNativeLogsEnabled()) android.util.Log.d("AndroidRTCClient", "Creating native PeerConnection iceServers=${servers.size} policy=${config.iceTransportsType}")
-        // SKIP INSERT:   // TURN over TLS: WebRTC's own root list has no Let's Encrypt root. When its check
-        // SKIP INSERT:   // fails it asks this verifier about the certificate where it stopped; accept it only
-        // SKIP INSERT:   // if it chains to a root Android trusts and is in date. WebRTC still checks the host name.
+        // SKIP INSERT:   // TURN over TLS: WebRTC's own root list has no Let's Encrypt root, and when its check
+        // SKIP INSERT:   // fails it hands the verifier only the server's own certificate (no chain, no host name).
+        // SKIP INSERT:   // So Android validates it: for each turns: server, open a TLS connection with the
+        // SKIP INSERT:   // platform stack (system roots, then the host name) and record the certificate it
+        // SKIP INSERT:   // presented. WebRTC's connection is accepted only if it presents exactly that certificate.
+        // SKIP INSERT:   val turnsEndpoints = kotlin.collections.mutableListOf<Pair<String, Int>>()
+        // SKIP INSERT:   for (url in iceServers) {
+        // SKIP INSERT:     if (!url.lowercase().startsWith("turns:")) continue
+        // SKIP INSERT:     val rest = url.substring(6).substringBefore("?")
+        // SKIP INSERT:     val colon = rest.lastIndexOf(':')
+        // SKIP INSERT:     val turnsHost = if (colon > 0) rest.substring(0, colon) else rest
+        // SKIP INSERT:     val turnsPort = if (colon > 0) rest.substring(colon + 1).toIntOrNull() else 5349
+        // SKIP INSERT:     if (turnsHost.isNotEmpty() && turnsPort != null && !turnsEndpoints.contains(Pair(turnsHost, turnsPort))) turnsEndpoints.add(Pair(turnsHost, turnsPort))
+        // SKIP INSERT:   }
+        // SKIP INSERT:   val validatedLeaves = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        // SKIP INSERT:   val leavesFetched = java.util.concurrent.CountDownLatch(turnsEndpoints.size)
+        // SKIP INSERT:   for (endpoint in turnsEndpoints) {
+        // SKIP INSERT:     Thread {
+        // SKIP INSERT:       try {
+        // SKIP INSERT:         val socket = javax.net.ssl.SSLSocketFactory.getDefault().createSocket() as javax.net.ssl.SSLSocket
+        // SKIP INSERT:         try {
+        // SKIP INSERT:           val parameters = socket.sslParameters
+        // SKIP INSERT:           parameters.serverNames = listOf(javax.net.ssl.SNIHostName(endpoint.first))
+        // SKIP INSERT:           socket.sslParameters = parameters
+        // SKIP INSERT:           socket.soTimeout = 4000
+        // SKIP INSERT:           socket.connect(java.net.InetSocketAddress(endpoint.first, endpoint.second), 4000)
+        // SKIP INSERT:           socket.startHandshake()
+        // SKIP INSERT:           if (javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(endpoint.first, socket.session)) {
+        // SKIP INSERT:             validatedLeaves.add(android.util.Base64.encodeToString(socket.session.peerCertificates[0].encoded, android.util.Base64.NO_WRAP))
+        // SKIP INSERT:           }
+        // SKIP INSERT:         } finally {
+        // SKIP INSERT:           socket.close()
+        // SKIP INSERT:         }
+        // SKIP INSERT:       } catch (e: Throwable) {
+        // SKIP INSERT:         android.util.Log.w("AndroidRTCClient", "TURN TLS certificate not validated by the system: ${e.javaClass.simpleName}")
+        // SKIP INSERT:       } finally {
+        // SKIP INSERT:         leavesFetched.countDown()
+        // SKIP INSERT:       }
+        // SKIP INSERT:     }.start()
+        // SKIP INSERT:   }
         // SKIP INSERT:   val verifier = org.webrtc.SSLCertificateVerifier { der ->
-        // SKIP INSERT:     try {
-        // SKIP INSERT:       val cert = java.security.cert.CertificateFactory.getInstance("X.509")
-        // SKIP INSERT:         .generateCertificate(java.io.ByteArrayInputStream(der)) as java.security.cert.X509Certificate
-        // SKIP INSERT:       cert.checkValidity()
-        // SKIP INSERT:       val store = java.security.KeyStore.getInstance("AndroidCAStore")
-        // SKIP INSERT:       store.load(null)
-        // SKIP INSERT:       val params = java.security.cert.PKIXParameters(store)
-        // SKIP INSERT:       params.isRevocationEnabled = false
-        // SKIP INSERT:       val path = java.security.cert.CertificateFactory.getInstance("X.509").generateCertPath(listOf(cert))
-        // SKIP INSERT:       java.security.cert.CertPathValidator.getInstance("PKIX").validate(path, params)
-        // SKIP INSERT:       true
-        // SKIP INSERT:     } catch (e: Throwable) {
-        // SKIP INSERT:       android.util.Log.w("AndroidRTCClient", "TURN TLS certificate not trusted by the system: ${e.javaClass.simpleName}")
-        // SKIP INSERT:       false
-        // SKIP INSERT:     }
+        // SKIP INSERT:     leavesFetched.await(4, java.util.concurrent.TimeUnit.SECONDS)
+        // SKIP INSERT:     validatedLeaves.contains(android.util.Base64.encodeToString(der, android.util.Base64.NO_WRAP))
         // SKIP INSERT:   }
         // SKIP INSERT:   val dependencies = org.webrtc.PeerConnectionDependencies.builder(obs)
         // SKIP INSERT:     .setSSLCertificateVerifier(verifier)
