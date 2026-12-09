@@ -330,9 +330,13 @@ extension RTCSession {
             continuation: peerConnectionNotificationsContinuation)
         
         // Apple Platform WebRTC peer connection creation
+        // The verifier lets `turns:` servers with certificates from the system's trusted
+        // roots work; WebRTC's own root list has no Let's Encrypt root. It starts its own
+        // system-validated TLS connections to those servers now, before ICE gathering.
         guard let createdPeerConnection = RTCSession.factory.peerConnection(
             with: config,
             constraints: constraints,
+            certificateVerifier: TurnTLSCertificateVerifier(iceServerURLs: self.iceServers),
             delegate: delegateWrapper.delegate
         ) else {
             logger.log(level: .error, message: "Failed to create RTCPeerConnection")
