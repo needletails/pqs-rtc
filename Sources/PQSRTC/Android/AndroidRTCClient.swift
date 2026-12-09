@@ -1420,7 +1420,30 @@ public final class AndroidRTCClient: @unchecked Sendable {
         // SKIP INSERT:   val obs = RTCClientPeerObserver(this@AndroidRTCClient)
         // SKIP INSERT:   this@AndroidRTCClient.observer = obs
         // SKIP INSERT:   if (pqsrtc.module.AndroidRTCViewSupport.verboseNativeLogsEnabled()) android.util.Log.d("AndroidRTCClient", "Creating native PeerConnection iceServers=${servers.size} policy=${config.iceTransportsType}")
-        // SKIP INSERT:   val pc = factory.createPeerConnection(config, obs)
+        // SKIP INSERT:   // TURN over TLS: WebRTC's own root list has no Let's Encrypt root. When its check
+        // SKIP INSERT:   // fails it asks this verifier about the certificate where it stopped; accept it only
+        // SKIP INSERT:   // if it chains to a root Android trusts and is in date. WebRTC still checks the host name.
+        // SKIP INSERT:   val verifier = org.webrtc.SSLCertificateVerifier { der ->
+        // SKIP INSERT:     try {
+        // SKIP INSERT:       val cert = java.security.cert.CertificateFactory.getInstance("X.509")
+        // SKIP INSERT:         .generateCertificate(java.io.ByteArrayInputStream(der)) as java.security.cert.X509Certificate
+        // SKIP INSERT:       cert.checkValidity()
+        // SKIP INSERT:       val store = java.security.KeyStore.getInstance("AndroidCAStore")
+        // SKIP INSERT:       store.load(null)
+        // SKIP INSERT:       val params = java.security.cert.PKIXParameters(store)
+        // SKIP INSERT:       params.isRevocationEnabled = false
+        // SKIP INSERT:       val path = java.security.cert.CertificateFactory.getInstance("X.509").generateCertPath(listOf(cert))
+        // SKIP INSERT:       java.security.cert.CertPathValidator.getInstance("PKIX").validate(path, params)
+        // SKIP INSERT:       true
+        // SKIP INSERT:     } catch (e: Throwable) {
+        // SKIP INSERT:       android.util.Log.w("AndroidRTCClient", "TURN TLS certificate not trusted by the system: ${e.javaClass.simpleName}")
+        // SKIP INSERT:       false
+        // SKIP INSERT:     }
+        // SKIP INSERT:   }
+        // SKIP INSERT:   val dependencies = org.webrtc.PeerConnectionDependencies.builder(obs)
+        // SKIP INSERT:     .setSSLCertificateVerifier(verifier)
+        // SKIP INSERT:     .createPeerConnectionDependencies()
+        // SKIP INSERT:   val pc = factory.createPeerConnection(config, dependencies)
         // SKIP INSERT:   if (pqsrtc.module.AndroidRTCViewSupport.verboseNativeLogsEnabled()) android.util.Log.d("AndroidRTCClient", "Native PeerConnection created=${pc != null}")
         // SKIP INSERT:   this@AndroidRTCClient.factory = factory
         // SKIP INSERT:   return pc
