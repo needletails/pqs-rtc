@@ -72,8 +72,7 @@ public enum ScreenShareGroupCallSDPPolicy: Sendable {
     public static func preprocessOutboundGroupCallOffer(
         session: RTCSession,
         rawOfferSdp: String,
-        supportsVideo: Bool,
-        isGroupCall: Bool
+        supportsVideo: Bool
     ) async -> String {
         // The contract screen slot (mid=2) direction is always authored natively:
         // libwebrtc emits sendrecv/sendonly while the local screen track is attached and
@@ -85,7 +84,6 @@ public enum ScreenShareGroupCallSDPPolicy: Sendable {
             sdp: rawOfferSdp,
             hasVideo: supportsVideo,
             stripSsrcLines: false,
-            vp8OnlyVideo: isGroupCall,
             preserveVideoDirectionsForMids: [ScreenShareGroupCallContract.MediaMid.screen.rawValue]
         )
     }
@@ -96,8 +94,7 @@ public enum ScreenShareGroupCallSDPPolicy: Sendable {
         rawAnswerSdp: String,
         remoteOfferSdp: String,
         localIsSharingScreen: Bool,
-        supportsVideo: Bool,
-        isGroupCall: Bool
+        supportsVideo: Bool
     ) async -> String {
         let plan = answerModificationPlan(
             remoteOfferSdp: remoteOfferSdp,
@@ -115,7 +112,6 @@ public enum ScreenShareGroupCallSDPPolicy: Sendable {
             sdp: rawAnswerSdp,
             hasVideo: supportsVideo,
             stripSsrcLines: false,
-            vp8OnlyVideo: isGroupCall,
             preserveAudioDirectionsForMids: RTCSession.audioMids(in: rawAnswerSdp),
             preserveVideoDirectionsForMids: plan.preserveVideoDirectionsForMids.union(preserveFromRawAnswer),
             forceReceiveOnlyVideoMids: plan.forceReceiveOnlyVideoMids
@@ -153,8 +149,7 @@ public enum ScreenShareGroupCallSDPPolicy: Sendable {
         answerSdp: String,
         localOfferSdp: String,
         session: RTCSession,
-        supportsVideo: Bool,
-        isGroupCall: Bool
+        supportsVideo: Bool
     ) async -> String {
         let normalized = RTCSession.normalizeAnswerVideoDirectionsForLocalOffer(
             answerSdp: answerSdp,
@@ -167,7 +162,6 @@ public enum ScreenShareGroupCallSDPPolicy: Sendable {
             sdp: normalized,
             hasVideo: supportsVideo,
             stripSsrcLines: false,
-            vp8OnlyVideo: isGroupCall,
             preserveAudioDirectionsForMids: RTCSession.audioMids(in: normalized),
             preserveVideoDirectionsForMids: RTCSession.videoMids(in: normalized)
         )

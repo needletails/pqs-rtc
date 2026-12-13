@@ -48,8 +48,7 @@ struct ScreenShareGroupCallSDPScenarioTests {
         let processed = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(
             session: session,
             rawOfferSdp: raw,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
         assertContract(
             processedSdp: processed,
@@ -66,8 +65,7 @@ struct ScreenShareGroupCallSDPScenarioTests {
         let processed = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(
             session: session,
             rawOfferSdp: raw,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
         assertContract(
             processedSdp: processed,
@@ -91,8 +89,7 @@ struct ScreenShareGroupCallSDPScenarioTests {
         let processed = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(
             session: session,
             rawOfferSdp: raw,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
         assertContract(
             processedSdp: processed,
@@ -164,8 +161,7 @@ struct ScreenShareGroupCallSDPScenarioTests {
             rawAnswerSdp: ScreenShareSDPFixtures.rawWebRTCAnswerAllSendRecv(),
             remoteOfferSdp: processedOffer,
             localIsSharingScreen: false,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
         assertContract(
             processedSdp: processedAnswer,
@@ -193,8 +189,7 @@ struct ScreenShareGroupCallSDPScenarioTests {
             rawAnswerSdp: ScreenShareSDPFixtures.rawWebRTCAnswerAllSendRecv(),
             remoteOfferSdp: processedOffer,
             localIsSharingScreen: true,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
         assertContract(
             processedSdp: processedAnswer,
@@ -213,8 +208,7 @@ struct ScreenShareGroupCallSDPScenarioTests {
         let processedLocalOffer = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(
             session: session,
             rawOfferSdp: localStop,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
         let staleAnswer = ScreenShareSDPFixtures.sfuAnswerToStopOfferWithStaleScreenMid(
             sharer: alice,
@@ -224,8 +218,7 @@ struct ScreenShareGroupCallSDPScenarioTests {
             answerSdp: staleAnswer,
             localOfferSdp: processedLocalOffer,
             session: session,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
         assertContract(
             processedSdp: processedAnswer,

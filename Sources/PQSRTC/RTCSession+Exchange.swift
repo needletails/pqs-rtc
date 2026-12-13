@@ -656,8 +656,7 @@ extension RTCSession {
                 answerSdp: sdp.sdp,
                 localOfferSdp: localOfferSdp,
                 session: self,
-                supportsVideo: call.supportsVideo,
-                isGroupCall: connection.id.isGroupCall
+                supportsVideo: call.supportsVideo
             )
         } else {
             // Inbound answer audio directions are authoritative; upgrading `recvonly` to
@@ -1058,8 +1057,7 @@ extension RTCSession {
             let modified = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(
                 session: self,
                 rawOfferSdp: description.sdp,
-                supportsVideo: hasVideo,
-                isGroupCall: connection.id.isGroupCall
+                supportsVideo: hasVideo
             )
 
             description = RTCSessionDescription(type: description.type, sdp: modified)
@@ -1084,8 +1082,7 @@ extension RTCSession {
             let modified = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(
                 session: self,
                 rawOfferSdp: description.sdp,
-                supportsVideo: hasVideo,
-                isGroupCall: connection.id.isGroupCall
+                supportsVideo: hasVideo
             )
 
             description = RTCSessionDescription(type: description.type, sdp: modified)
@@ -1192,8 +1189,7 @@ extension RTCSession {
                     rawAnswerSdp: description.sdp,
                     remoteOfferSdp: remoteDescriptionSdp,
                     localIsSharingScreen: connection.localScreenTrack != nil,
-                    supportsVideo: call.supportsVideo,
-                    isGroupCall: true
+                    supportsVideo: call.supportsVideo
                 )
             } else {
                 // Locally generated answer audio directions were computed by WebRTC from the
@@ -1207,7 +1203,6 @@ extension RTCSession {
                     // on some WebRTC/SFU combinations (symptom: ICE+DTLS connected, but
                     // outbound audio/video packets remain flat at zero).
                     stripSsrcLines: false,
-                    vp8OnlyVideo: false,
                     preserveAudioDirectionsForMids: Self.audioMids(in: description.sdp))
             }
             description = RTCSessionDescription(type: description.type, sdp: modified)
@@ -1238,8 +1233,7 @@ extension RTCSession {
                 rawAnswerSdp: description.sdp,
                 remoteOfferSdp: remoteDescriptionSdp,
                 localIsSharingScreen: connection.localScreenTrack != nil,
-                supportsVideo: call.supportsVideo,
-                isGroupCall: connection.id.isGroupCall
+                supportsVideo: call.supportsVideo
             )
 
             description = RTCSessionDescription(type: description.type, sdp: modified)

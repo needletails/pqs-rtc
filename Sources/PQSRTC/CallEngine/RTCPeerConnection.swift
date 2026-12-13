@@ -322,6 +322,8 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         options.relayOnly = configuration.iceTransportPolicy == .relay
         options.dscp = configuration.enableDscp ? 46 : nil
         options.videoCodecs = Self.videoCodecs
+        // Beside each packet of sound, how loud it is: the SFU cannot hear who speaks when frames are sealed.
+        options.audioLevels = true
         options.logger = Logger(label: "pqs-rtc.swiftrtc")
         if configuration.requiresFrameEncryption {
             options.frameEncryption = RTCFrameCryptorKeyProvider.cipherSuite
@@ -363,10 +365,12 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         throw RTCEngineError.closed
     }
 
-    /// What the platform encodes and decodes, VP8 first: it is what every peer and the SFU share.
+    /// What the platform encodes and decodes. H.264 first, which phones do in hardware, then VP8,
+    /// for a peer without it or a group call where somebody is; the SFU picks for the group.
     private static let videoCodecs: [VideoCodecKind] = {
         let usable = PlatformCodecs.capabilities().video.filter { $0.encode && $0.decode }.map(\.codec)
-        return usable.filter { $0 == .vp8 } + usable.filter { $0 != .vp8 }
+        let preferred = [VideoCodecKind.h264, .vp8].filter(usable.contains)
+        return preferred + usable.filter { !preferred.contains($0) }
     }()
 
     /// `OfferToReceiveAudio` and `OfferToReceiveVideo`: false takes the receiving side
@@ -420,9 +424,9 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         guard let snapshot = await engine.stateUpdates().first(where: { _ in true }) else { return }
         let known = Set(transceivers.compactMap { $0.state.withLock { $0.engine.map(ObjectIdentifier.init) } })
         for new in snapshot.transceivers where !known.contains(ObjectIdentifier(new.transceiver)) {
-            let section = sections.first { $0.mid == new.mid }
+            guard let section = sections.first(where: { $0.mid == new.mid }), !section.isRejected else { continue }
             let transceiver = RTCRtpTransceiver(mediaType: new.kind == .audio ? .audio : .video, direction: .recvOnly, senderId: UUID().uuidString,
-                                                receiverId: section?.trackId ?? UUID().uuidString, isForTrack: false)
+                                                receiverId: section.trackId ?? UUID().uuidString, isForTrack: false)
             attach(new.transceiver, to: transceiver)
             state.withLock { $0.transceivers.append(transceiver) }
         }
@@ -572,26 +576,37 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Announces the tracks and streams the peer began to send with a description, and the
-    /// streams that ended (RFC 8829 section 5.10).
+    /// Announces the tracks and streams the peer began to send with a description, and those
+    /// that ended (RFC 8829 section 5.10).
     private func noteReceiving(_ sections: [RTCSdpSection]) {
         var started: [(RTCRtpTransceiver, [RTCMediaStream])] = []
         var ended: [RTCRtpReceiver] = []
         var streams: [String: RTCMediaStream] = [:]
         let old = state.withLock { $0.remoteStreams }
+        // A section that is rejected is gone for good, and so is one whose place another has
+        // taken. Its track goes, or it would be found in place of a later one by the same name.
+        let open = Set(sections.lazy.filter { !$0.isRejected }.map(\.mid))
+        let gone = state.withLock { state in
+            let gone = state.transceivers.filter { !$0.mid.isEmpty && !open.contains($0.mid) }
+            state.transceivers.removeAll { transceiver in gone.contains { $0 === transceiver } }
+            return gone
+        }
+        for transceiver in gone {
+            if transceiver.state.withLock({ $0.isReceiving }) { ended.append(transceiver.receiver) }
+            transceiver.receiver.track?.end()
+            transceiver.sender.detach()
+            transceiver.receiver.detach()
+        }
         for section in sections {
             guard let transceiver = transceivers.first(where: { $0.mid == section.mid }) else { continue }
-            let sends = !section.isRejected && section.direction.sends
+            let sends = section.direction.sends
             let wasReceiving = transceiver.state.withLock { state in
                 defer { state.isReceiving = sends }
                 return state.isReceiving
             }
             guard sends else {
-                if wasReceiving {
-                    ended.append(transceiver.receiver)
-                    // A rejected section is gone for good; one that only stopped sending can begin again.
-                    if section.isRejected { transceiver.receiver.track?.end() }
-                }
+                // It can begin again.
+                if wasReceiving { ended.append(transceiver.receiver) }
                 continue
             }
             for id in section.streamIds where streams[id] == nil { streams[id] = old[id] ?? RTCMediaStream(streamId: id) }

@@ -35,7 +35,7 @@ struct GroupCallVideoRegressionTests {
         let input = GroupCallVideoRegressionFixtures.firstParticipantJoinRawAnswer()
         #expect(RTCSession.inactiveVideoMidsWithoutLocalMedia(in: input) == ["2"])
 
-        let output = await session.modifySDP(sdp: input, hasVideo: true, vp8OnlyVideo: true)
+        let output = await session.modifySDP(sdp: input, hasVideo: true)
         #expect(SDPTestHelpers.videoDirection(forMid: "2", in: output) == "inactive")
         #expect(output.contains("a=sendrecv") == false || output.contains("a=mid:2\na=inactive"))
     }
@@ -79,8 +79,7 @@ struct GroupCallVideoRegressionTests {
             rawAnswerSdp: rawAnswer,
             remoteOfferSdp: remoteOffer,
             localIsSharingScreen: false,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
 
         #expect(SDPTestHelpers.videoDirection(forMid: "2", in: processed) == "inactive")
@@ -100,8 +99,7 @@ struct GroupCallVideoRegressionTests {
             rawAnswerSdp: rawAnswer,
             remoteOfferSdp: remoteOffer,
             localIsSharingScreen: false,
-            supportsVideo: true,
-            isGroupCall: true
+            supportsVideo: true
         )
 
         #expect(SDPTestHelpers.videoDirection(forMid: "2", in: processed) == "inactive")
@@ -119,8 +117,7 @@ struct GroupCallVideoRegressionTests {
         let processed = await session.modifySDP(
             sdp: rawAnswer,
             hasVideo: true,
-            stripSsrcLines: false,
-            vp8OnlyVideo: true
+            stripSsrcLines: false
         )
 
         #expect(SDPTestHelpers.videoDirection(forMid: "2", in: processed) == "inactive")

@@ -1,5 +1,6 @@
 import CoreVideo
 import Foundation
+import SwiftRTC
 import Testing
 @testable import PQSRTC
 
@@ -105,6 +106,94 @@ struct SwiftRTCPeerConnectionTests {
         #expect(await !call.picturesArrive(within: 3))
     }
 
+    /// The SFU rejects the sections of a participant who left, and gives their places, under new
+    /// mids, to the tracks of whoever comes next: the same person, by the same names, or another.
+    @Test("a track in the place of one that ended is announced as a new one, and found by its name", arguments: ["alice", "carol"])
+    func sectionsAreReused(next: String) async throws {
+        let room = try await RelayingSFU()
+        let first = try await room.relay("alice")
+        try await room.negotiate()
+        #expect(room.log == ["+audio_alice", "+video_alice"])
+        for section in first { await section.stop() }
+        try await room.negotiate()
+        #expect(room.log == ["+audio_alice", "+video_alice", "-audio_alice", "-video_alice"])
+        #expect(room.heldTracks == [])
+        _ = try await room.relay(next)
+        try await room.negotiate()
+        #expect(room.log.suffix(2) == ["+audio_\(next)", "+video_\(next)"] && room.log.count == 6)
+        #expect(room.heldTracks == ["audio_\(next)", "video_\(next)"])
+        await room.close()
+    }
+
+    /// An offer of the viewer's own overtakes the SFU's, which takes its offer back. The viewer
+    /// answers that one all the same, and then gets the same tracks under new mids.
+    @Test("tracks of an offer that was taken back make way for those of the next")
+    func offerTakenBack() async throws {
+        let room = try await RelayingSFU()
+        _ = try await room.relay("alice")
+        _ = try await room.offer()
+        try await room.sfu.rollback()
+        try await room.negotiate()
+        #expect(room.log == ["+audio_alice", "+video_alice", "-audio_alice", "-video_alice", "+audio_alice", "+video_alice"])
+        #expect(room.heldTracks == ["audio_alice", "video_alice"])
+        // Nothing of the first offer is left in what the viewer offers.
+        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        #expect(RTCSdpSection.sections(of: try await room.viewer.offer(for: none).sdp).count == 3)
+        await room.close()
+    }
+
+    /// The SFU moves a call to another codec when somebody joins who lacks the first. Macs have
+    /// H.265 for the other one here, as they have no VP8.
+    @Test("the camera follows the SFU to another codec in the middle of a call, beginning with a keyframe")
+    func cameraFollowsTheCodec() async throws {
+        let call = try await FilmingClient()
+        let camera = call.camera
+        var frames = camera.frames.makeAsyncIterator()
+        #expect(await camera.videoCodec == .h264)
+        for codec in [VideoCodecKind.h264, .h265, .h264] {
+            try await call.change(to: codec)
+            #expect(await camera.videoCodec == codec)
+            let deadline = ContinuousClock.now + .seconds(10)
+            var first: EncodedVideoFrame?
+            while first == nil, ContinuousClock.now < deadline, case .video(let frame)? = await frames.next() {
+                if frame.codec == codec { first = frame }
+            }
+            #expect(first?.isKeyframe == true)
+        }
+        await call.close()
+    }
+
+    @Test("video is offered as H.264 first, with the others left in for a peer without it", arguments: [false, true])
+    func offeredCodecs(isGroup: Bool) async throws {
+        let caller = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+        defer { caller.close() }
+        _ = caller.addTransceiver(of: .video)
+        var sdp = try await caller.offer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)).sdp
+        let offered = try #require(RTCSdpSection.sections(of: sdp).first?.codecs)
+        if isGroup {
+            let session = await RTCSession(iceServers: [], username: "u", password: "p", delegate: nil)
+            sdp = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(session: session, rawOfferSdp: sdp, supportsVideo: true)
+            await session.shutdown(with: nil)
+        }
+        let codecs = try #require(RTCSdpSection.sections(of: sdp).first?.codecs)
+        #expect(codecs.first == "h264" && codecs == offered)
+    }
+
+    @Test("sound is offered, and answered, with its level beside it, for the SFU to see who speaks")
+    func soundCarriesItsLevel() async throws {
+        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let caller = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+        let callee = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+        defer { caller.close(); callee.close() }
+        _ = caller.addTransceiver(of: .audio)
+        let offer = try await caller.offer(for: none)
+        try await callee.setRemoteDescription(offer)
+        let answer = try await callee.answer(for: none)
+        for description in [offer, answer] {
+            #expect(description.sdp.contains("urn:ietf:params:rtp-hdrext:ssrc-audio-level"))
+        }
+    }
+
     @Test("an offer that replaces an unanswered one keeps its sections, and its directions count")
     func secondOfferBeforeTheAnswer() async throws {
         let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
@@ -146,6 +235,67 @@ struct SwiftRTCPeerConnectionTests {
     }
 }
 
+/// Thirty pictures a second.
+private func filming(into source: RTCVideoSource) -> Task<Void, Never> {
+    Task {
+        let capturer = RTCVideoCapturer()
+        var pixels: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &pixels)
+        while !Task.isCancelled, let pixels {
+            source.capturer(capturer, didCapture: RTCVideoFrame(
+                buffer: RTCCVPixelBuffer(pixelBuffer: pixels), rotation: ._0, timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds)))
+            try? await Task.sleep(for: .milliseconds(33))
+        }
+    }
+}
+
+/// A participant with a camera, and SwiftRTC as the SFU that gets its pictures.
+private final class FilmingClient {
+    /// The SFU's side of the camera.
+    let camera: Transceiver
+    private let sfu: PeerConnection
+    private let client: RTCPeerConnection
+    private let events = Trickle()
+    private let film: Task<Void, Never>
+    private static let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+
+    init() async throws {
+        var options = PeerConnection.Configuration()
+        options.videoCodecs = [.h264, .h265]
+        let sfu = try PeerConnection(configuration: options)
+        let client = RTCPeerConnection(configuration: RTCConfiguration(), delegate: events)
+        (self.sfu, self.client) = (sfu, client)
+        let source = RTCVideoSource()
+        _ = try #require(client.add(RTCVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))
+        let offer = try await client.offer(for: Self.none)
+        try await client.setLocalDescription(offer)
+        try await sfu.setRemoteDescription(.init(type: .offer, sdp: offer.sdp))
+        let answer = try await sfu.setLocalDescription()
+        try await client.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer.sdp))
+        camera = try #require(await sfu.transceivers.first)
+        // The SFU's own candidates are in its answer.
+        events.send = { try? await sfu.addRemoteCandidate($0.sdp) }
+        events.start()
+        film = filming(into: source)
+    }
+
+    /// An offer of the SFU's that asks for `codec`, answered by the client.
+    func change(to codec: VideoCodecKind) async throws {
+        try await camera.setCodecPreferences([codec])
+        let offer = try await sfu.setLocalDescription()
+        try await client.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: offer.sdp))
+        let answer = try await client.answer(for: Self.none)
+        try await client.setLocalDescription(answer)
+        try await sfu.setRemoteDescription(.init(type: .answer, sdp: answer.sdp))
+    }
+
+    func close() async {
+        film.cancel()
+        client.close()
+        await sfu.close()
+    }
+}
+
 /// A caller with one camera track and a callee that shows it.
 private final class LoopbackCall: @unchecked Sendable {
     let caller: RTCPeerConnection
@@ -163,20 +313,10 @@ private final class LoopbackCall: @unchecked Sendable {
         }
         caller = connection(requiresFrameEncryption, callerEvents)
         callee = connection(calleeRequiresFrameEncryption ?? requiresFrameEncryption, calleeEvents)
-        callerEvents.other = callee
-        calleeEvents.other = caller
+        callerEvents.send = { [weak callee] in try? await callee?.add($0) }
+        calleeEvents.send = { [weak caller] in try? await caller?.add($0) }
 
-        let source = source
-        camera = Task {
-            let capturer = RTCVideoCapturer()
-            var pixels: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &pixels)
-            while !Task.isCancelled, let pixels {
-                source.capturer(capturer, didCapture: RTCVideoFrame(
-                    buffer: RTCCVPixelBuffer(pixelBuffer: pixels), rotation: ._0, timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds)))
-                try? await Task.sleep(for: .milliseconds(33))
-            }
-        }
+        camera = filming(into: source)
 
         let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         _ = try #require(caller.add(RTCVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))
@@ -243,6 +383,77 @@ private final class LoopbackCall: @unchecked Sendable {
     }
 }
 
+/// A viewer in a group call, and SwiftRTC as the SFU that offers it the tracks of others.
+private final class RelayingSFU: Sendable {
+    let sfu: PeerConnection
+    let viewer: RTCPeerConnection
+    private let tracks = Tracks()
+    var log: [String] { tracks.log }
+    /// The participants' tracks the viewer holds, live or not.
+    var heldTracks: [String] { viewer.transceivers.compactMap(\.receiver.track?.trackId).filter { $0.contains("_") } }
+
+    init() async throws {
+        var options = PeerConnection.Configuration()
+        options.videoCodecs = [.vp8, .h264, .h265]
+        sfu = try PeerConnection(configuration: options)
+        viewer = RTCPeerConnection(configuration: RTCConfiguration(), delegate: tracks)
+        // The viewer's own sound, which stays.
+        _ = try await sfu.addTransceiver(.audio, direction: .recvonly)
+    }
+
+    func relay(_ name: String) async throws -> [Transceiver] {
+        var relayed: [Transceiver] = []
+        for (kind, label) in [(MediaKind.audio, "audio"), (.video, "video")] {
+            let section = try await sfu.addTransceiver(kind, direction: .sendonly)
+            try await section.setTrack(id: "\(label)_\(name)", streamIDs: [name])
+            relayed.append(section)
+        }
+        return relayed
+    }
+
+    /// The SFU's offer, taken and answered by the viewer. Returns the answer.
+    func offer() async throws -> String {
+        let offer = try await sfu.setLocalDescription()
+        #expect(RTCSdpSection.sections(of: offer.sdp).count == 3)
+        try await viewer.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: offer.sdp))
+        let answer = try await viewer.answer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+        try await viewer.setLocalDescription(answer)
+        return answer.sdp
+    }
+
+    func negotiate() async throws {
+        try await sfu.setRemoteDescription(.init(type: .answer, sdp: try await offer()))
+    }
+
+    func close() async {
+        viewer.close()
+        await sfu.close()
+    }
+}
+
+/// The tracks a connection reports, as they come (+) and go (-).
+private final class Tracks: RTCPeerConnectionDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String] = []
+    var log: [String] { lock.withLock { entries } }
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
+        lock.withLock { entries.append("+\(rtpReceiver.track?.trackId ?? "")") }
+    }
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver) {
+        lock.withLock { entries.append("-\(rtpReceiver.track?.trackId ?? "")") }
+    }
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+}
+
 /// The states a cryptor reports.
 private final class States: RTCFrameCryptorDelegate {
     private let (stream, continuation) = AsyncStream<RTCFrameCryptorState>.makeStream()
@@ -288,7 +499,7 @@ private final class Screen: RTCVideoRenderer, @unchecked Sendable {
 private final class Trickle: RTCPeerConnectionDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var waiting: [RTCIceCandidate]? = []
-    weak var other: RTCPeerConnection?
+    var send: (@Sendable (RTCIceCandidate) async -> Void)?
 
     func start() {
         let candidates = lock.withLock { () -> [RTCIceCandidate] in
@@ -299,7 +510,7 @@ private final class Trickle: RTCPeerConnectionDelegate, @unchecked Sendable {
     }
 
     private func pass(_ candidate: RTCIceCandidate) {
-        Task { [other] in try? await other?.add(candidate) }
+        Task { [send] in await send?(candidate) }
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
