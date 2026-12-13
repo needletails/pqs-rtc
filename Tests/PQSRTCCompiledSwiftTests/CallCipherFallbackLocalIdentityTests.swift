@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// A receiver that holds no local frame bundle when `call_cipher` arrives must create its fallback
 /// identity under its own name.
@@ -77,7 +76,6 @@ struct CallCipherFallbackLocalIdentityTests {
             connectionId: connectionId,
             secretName: alice.secretName)
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let alicePeerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed

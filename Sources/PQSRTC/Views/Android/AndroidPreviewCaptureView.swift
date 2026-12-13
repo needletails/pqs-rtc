@@ -16,12 +16,11 @@
 
 #if SKIP
 import Foundation
-import org.webrtc.__
 
 // MARK: - Android Preview Capture View (Equivalent to PreviewCaptureView)
 /// Android equivalent of `PreviewCaptureView` that renders the local preview video.
 ///
-/// The SDK creates and manages this view, attaching and detaching the local `RTCVideoTrack`
+/// The SDK creates and manages this view, attaching and detaching the local `AndroidVideoTrack`
 /// as the call transitions between states.
 public final class AndroidPreviewCaptureView: @unchecked Sendable {
 
@@ -29,7 +28,8 @@ public final class AndroidPreviewCaptureView: @unchecked Sendable {
 
     /// Unused SurfaceView. Pixels render on `previewDisplayView`. Do not read this
     /// from hangup/teardown — Skip JNI bind of the getter SIGTRAPs after client reset.
-    internal var surfaceViewRenderer: org.webrtc.SurfaceViewRenderer {
+    // SKIP @nobridge
+    internal var surfaceViewRenderer: SurfaceViewRenderer {
         native.surfaceViewRenderer
     }
 
@@ -38,12 +38,13 @@ public final class AndroidPreviewCaptureView: @unchecked Sendable {
         native.previewDisplayView
     }
 
-    func initializePreview(eglBase: org.webrtc.EglBase, mirror: Bool) {
+    // SKIP @nobridge
+    func initializePreview(eglBase: EglBase, mirror: Bool) {
         native.initializePreview(eglBase: eglBase, mirror: mirror)
     }
 
-    /// Creates a preview capture view bound to an `AndroidRTCClient`.
-    public init(client: AndroidRTCClient) {
+    /// Creates a preview capture view bound to the call's `AndroidCallMedia`.
+    public init(client: AndroidCallMedia) {
         native = AndroidPreviewCaptureViewNative(client: client)
     }
 
@@ -70,12 +71,12 @@ public final class AndroidPreviewCaptureView: @unchecked Sendable {
     }
 
     /// Attaches a local video track to this preview renderer.
-    public func attach(_ track: RTCVideoTrack) {
+    public func attach(_ track: AndroidVideoTrack) {
         native.attach(track: track)
     }
 
     /// Detaches a local video track from this preview renderer.
-    public func detach(_ track: RTCVideoTrack) {
+    public func detach(_ track: AndroidVideoTrack) {
         native.detach(track: track)
     }
 
@@ -95,19 +96,20 @@ public final class AndroidPreviewCaptureView: @unchecked Sendable {
 // MARK: - Android Sample Capture View (Equivalent to SampleCaptureView)
 /// Android equivalent of `SampleCaptureView` that renders remote video.
 ///
-/// The view queues the remote `RTCVideoTrack` until the underlying surface is ready, then
+/// The view queues the remote `AndroidVideoTrack` until the underlying surface is ready, then
 /// attaches it to the renderer.
 public final class AndroidSampleCaptureView: @unchecked Sendable, Equatable {
 
     private let native: AndroidSampleCaptureViewNative
 
     /// The underlying SurfaceViewRenderer for remote video.
-    internal var surfaceViewRenderer: org.webrtc.SurfaceViewRenderer {
+    // SKIP @nobridge
+    internal var surfaceViewRenderer: SurfaceViewRenderer {
         native.surfaceViewRenderer
     }
 
-    /// Creates a remote sample capture view bound to an `AndroidRTCClient`.
-    public init(client: AndroidRTCClient) {
+    /// Creates a remote sample capture view bound to the call's `AndroidCallMedia`.
+    public init(client: AndroidCallMedia) {
         native = AndroidSampleCaptureViewNative(client: client)
     }
 
@@ -174,7 +176,7 @@ public final class AndroidSampleCaptureView: @unchecked Sendable, Equatable {
 
     /// Applies a deferred live-wrapper rebind once the stale wrapper stops delivering recent frames.
     @discardableResult
-    public func applyPendingLiveWrapperRebindIfEligible(track: RTCVideoTrack, forceApply: Bool = false) -> Bool {
+    public func applyPendingLiveWrapperRebindIfEligible(track: AndroidVideoTrack, forceApply: Bool = false) -> Bool {
         native.applyPendingLiveWrapperRebindIfEligible(track: track, forceApply: forceApply)
     }
 
@@ -263,12 +265,12 @@ public final class AndroidSampleCaptureView: @unchecked Sendable, Equatable {
     }
 
     /// Whether the renderer can keep its current sink for the requested receiver.
-    public func attachedTrackSharesRendererSink(with track: RTCVideoTrack) -> Bool {
+    public func attachedTrackSharesRendererSink(with track: AndroidVideoTrack) -> Bool {
         native.attachedTrackSharesRendererSink(track: track)
     }
 
     /// Atomic main-thread attach/skip probe flags: 1 = active sink, 2 = shares sink, 4 = layout reconcile, 8 = attached track live.
-    public func participantRendererAttachProbeFlags(with track: RTCVideoTrack) -> Int {
+    public func participantRendererAttachProbeFlags(with track: AndroidVideoTrack) -> Int {
         native.participantRendererAttachProbeFlags(track: track)
     }
 
@@ -295,12 +297,12 @@ public final class AndroidSampleCaptureView: @unchecked Sendable, Equatable {
     ///
     /// If the surface is not ready, the track is queued and attached when the surface becomes available.
     @discardableResult
-    public func attach(_ track: RTCVideoTrack) -> Bool {
+    public func attach(_ track: AndroidVideoTrack) -> Bool {
         native.attach(track: track)
     }
 
     /// Detaches a remote video track from this renderer.
-    public func detach(_ track: RTCVideoTrack) {
+    public func detach(_ track: AndroidVideoTrack) {
         native.detach(track: track)
     }
 
@@ -327,12 +329,12 @@ public final class AndroidSampleCaptureView: @unchecked Sendable, Equatable {
 public struct AndroidCaptureViewFactory {
 
     /// Creates a local video capture view (equivalent to `PreviewCaptureView`).
-    public static func createPreviewCaptureView(client: AndroidRTCClient) -> AndroidPreviewCaptureView {
+    public static func createPreviewCaptureView(client: AndroidCallMedia) -> AndroidPreviewCaptureView {
         return AndroidPreviewCaptureView(client: client)
     }
 
     /// Creates a remote video capture view (equivalent to `SampleCaptureView`).
-    public static func createSampleCaptureView(client: AndroidRTCClient) -> AndroidSampleCaptureView {
+    public static func createSampleCaptureView(client: AndroidCallMedia) -> AndroidSampleCaptureView {
         return AndroidSampleCaptureView(client: client)
     }
 }

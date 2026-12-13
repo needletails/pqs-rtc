@@ -16,13 +16,13 @@ let package = Package(
         .package(url: "https://source.skip.tools/skip.git", from: "1.9.13"),
         .package(url: "https://source.skip.tools/skip-fuse.git", from: "1.0.2"),
         .package(url: "https://source.skip.tools/skip-fuse-ui.git", from: "1.10.0"),
-        .package(url: "https://github.com/needletails/Specs.git", from: "150.7871.01"),
         .package(url: "https://github.com/apple/swift-collections.git", from: "1.3.0"),
         .package(url: "https://github.com/needletails/needletail-logger.git", from: "3.2.1"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.4"),
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0"),
         .package(url: "https://github.com/needletails/needletail-algorithms.git", from: "2.0.5"),
-        .package(url: "https://github.com/needletails/needletail-media-kit.git", branch: "release/2.0.0"),
         .package(url: "https://github.com/needletails/double-ratchet-kit.git", branch: "migrate/away-from-needletails-swift-crypto"),
+        .package(path: "../swiftrtc"),
     ],
     targets: [
         .target(
@@ -32,11 +32,12 @@ let package = Package(
             .product(name: "SkipFuseUI", package: "skip-fuse-ui"),
             .product(name: "Collections", package: "swift-collections"),
             .product(name: "NeedleTailLogger", package: "needletail-logger"),
-            .product(name: "Logging", package: "swift-log", condition: .when(platforms: [.iOS, .macOS])),
+            .product(name: "Logging", package: "swift-log"),
+            .product(name: "Crypto", package: "swift-crypto"),
+            .product(name: "CryptoExtras", package: "swift-crypto"),
             .product(name: "NeedleTailAlgorithms", package: "needletail-algorithms"),
             .product(name: "DoubleRatchetKit", package: "double-ratchet-kit"),
-            .product(name: "NeedleTailMediaKit", package: "needletail-media-kit", condition: .when(platforms: [.iOS, .macOS])),
-            .product(name: "WebRTC", package: "Specs", condition: .when(platforms: [.iOS, .macOS]))
+            .product(name: "SwiftRTC", package: "swiftrtc")
         ], resources: [
             .process("Resources"),
             .process("Rendering/MetalProcessors/MetalShaders/RenderingShaders.metal")
@@ -65,7 +66,7 @@ if skipBridge {
         )
     )
 } else {
-    // Apple-only (WebRTC, CoreGraphics, CoreImage). Keep this off the
+    // Apple-only (CoreGraphics, CoreImage). Keep this off the
     // `skip android build --build-tests` graph.
     // Swift 6.4 `swift test` must pass `--build-system native` (see README).
     package.targets.append(
@@ -74,8 +75,7 @@ if skipBridge {
             dependencies: [
                 "PQSRTC",
                 .product(name: "DoubleRatchetKit", package: "double-ratchet-kit"),
-                .product(name: "NeedleTailLogger", package: "needletail-logger"),
-                .product(name: "WebRTC", package: "Specs", condition: .when(platforms: [.iOS, .macOS]))
+                .product(name: "NeedleTailLogger", package: "needletail-logger")
             ],
             path: "Tests/PQSRTCCompiledSwiftTests"
         )

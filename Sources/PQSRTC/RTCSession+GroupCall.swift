@@ -1036,7 +1036,7 @@ extension RTCSession {
                 throw RTCErrors.missingGroupCall
             }
             await group.updateParticipants(participants)
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
             await pruneRemoteMediaForGroupRoster(participants, group: group, sfuIdentity: packet.sfuIdentity)
 #endif
         case .participantDemuxId:
@@ -1070,7 +1070,7 @@ extension RTCSession {
         }
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     private struct GroupRemoteMediaPruneResult {
         var didUpdate = false
         var removedVideoParticipants: [String] = []
@@ -1360,17 +1360,6 @@ extension RTCSession {
             notifyRemoteScreenTrackChanged(
                 RemoteScreenTrackEvent(connectionId: connection.id, participantId: participantId, isActive: false)
             )
-        }
-    }
-#elseif !canImport(WebRTC)
-    public func removeRemoteParticipantFromGroupCall(
-        connectionId: String,
-        participantId: String
-    ) async {
-        let targetKey = Self.conferenceParticipantIdentityKey(participantId)
-        guard !targetKey.isEmpty else { return }
-        lastFrameKeyIndexByParticipantId = lastFrameKeyIndexByParticipantId.filter { existing, _ in
-            Self.conferenceParticipantIdentityKey(existing) != targetKey
         }
     }
 #endif

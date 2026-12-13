@@ -7,7 +7,7 @@
 
 Client-side WebRTC for Nudge: 1:1 calls, SFU group/conference calls, and optional frame-level E2EE. The SDK is transport-agnostic. Your app implements ``RTCTransportEvents`` and owns signaling. For NeedleTails production, that control plane is Nudge Server + [SwiftSFU](https://github.com/needletails/swift-sfu).
 
-Android uses the same Swift sources via [Skip](https://skip.tools). Package.swift platforms are iOS 18+ and macOS 15+. The host app sets the Android min SDK.
+Android uses the same Swift sources via [Skip](https://skip.tools). Package.swift platforms are iOS 26+ and macOS 26+. Calls run on SwiftRTC on every platform. The host app sets the Android min SDK.
 
 ## What this SDK is (and is not)
 
@@ -63,7 +63,7 @@ Single catalog: [`Sources/PQSRTC/PQSRTC.docc/`](Sources/PQSRTC/PQSRTC.docc/). In
 
 ## Building and testing
 
-Swift 6.4 defaults to the `swiftbuild` engine, which refuses Skip and NeedleTailMediaKit diamond static products (`SkipLib`, `NeedleTailLogger`, `Logging`, …). Use the native engine until those packages ship non-duplicated products:
+Swift 6.4 defaults to the `swiftbuild` engine, which refuses Skip diamond static products (`SkipLib`, `NeedleTailLogger`, `Logging`, …). Use the native engine until those packages ship non-duplicated products:
 
 ```sh
 swift build --build-system native

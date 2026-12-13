@@ -4,9 +4,6 @@ import BinaryCodable
 import DoubleRatchetKit
 import Crypto
 import Dispatch
-#if canImport(WebRTC)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
@@ -188,9 +185,9 @@ struct EndToEndGroupCallFlowTests {
         
         // Create an SFU->client "answer" payload and encrypt it as a RatchetMessagePacket.
         var sfuAnswerCall = decryptedOfferCall
-#if canImport(WebRTC)
+#if !os(Android)
         let minimalAnswerSdp = "v=0\ns=-\nt=0 0\n"
-        let rtcAnswer = WebRTC.RTCSessionDescription(type: .answer, sdp: minimalAnswerSdp)
+        let rtcAnswer = RTCSessionDescription(type: .answer, sdp: minimalAnswerSdp)
         let answerSdp = try SessionDescription(fromRTC: rtcAnswer)
 #else
         // Fallback: if WebRTC isn't available, skip this part (this test suite is intended for Apple builds).
@@ -492,8 +489,8 @@ struct EndToEndGroupCallFlowTests {
             ),
             localKeys: sfuLocalIdentity.localKeys
         )
-#if canImport(WebRTC)
-        let rtcAnswer = WebRTC.RTCSessionDescription(type: .answer, sdp: "v=0\ns=-\nt=0 0\n")
+#if !os(Android)
+        let rtcAnswer = RTCSessionDescription(type: .answer, sdp: "v=0\ns=-\nt=0 0\n")
         let answerSdp = try SessionDescription(fromRTC: rtcAnswer)
 #else
         throw Issue.record("WebRTC not available; cannot construct SessionDescription")

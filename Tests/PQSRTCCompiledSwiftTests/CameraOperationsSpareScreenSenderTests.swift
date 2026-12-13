@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// Camera-only operations (camera off, camera sender rebuild, adaptive camera targets) must not
 /// touch the local screen-share sender that sits next to the camera sender on the same peer connection.
@@ -30,7 +29,6 @@ struct CameraOperationsSpareScreenSenderTests {
     /// added the way `createLocalVideoTrack` and `addAppleScreenSender` add them.
     private func makeSharingCall() async throws -> Fixture {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed

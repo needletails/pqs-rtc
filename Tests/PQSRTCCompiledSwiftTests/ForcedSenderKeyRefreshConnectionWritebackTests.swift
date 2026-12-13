@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// A forced sender-key refresh must not write back a connection snapshot taken before it sent the
 /// refreshed `call_cipher`.
@@ -73,7 +72,6 @@ struct ForcedSenderKeyRefreshConnectionWritebackTests {
             secretName: local.secretName)
 
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed

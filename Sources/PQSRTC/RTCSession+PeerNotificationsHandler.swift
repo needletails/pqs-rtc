@@ -15,9 +15,6 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if canImport(WebRTC)
-import WebRTC
-#endif
 import BinaryCodable
 import DequeModule
 import Foundation
@@ -421,7 +418,7 @@ extension RTCSession {
         return remote.isEmpty ? nil : remote
     }
 
-    #if canImport(WebRTC) && !os(Android)
+    #if !os(Android)
     /// WebRTC fires `didAddReceiver` only once for the SFU recv transceiver. The first answer can
     /// contain only a UUID-like placeholder stream id, then a later SFU renegotiation updates the
     /// same receiver with the real publisher `msid` (`echo_`, `nudge_`, etc.). Reconcile after every
@@ -847,7 +844,7 @@ extension RTCSession {
         }
     }
 
-    #if canImport(WebRTC) && !os(Android)
+    #if !os(Android)
     /// Disables stale SFU audio receivers after renegotiation (e.g. group → 1:1 upgrade leaves both
     /// anonymous UUID legs and `audio_echo_*` direct legs enabled, which garbles playback).
     @discardableResult
@@ -931,7 +928,7 @@ extension RTCSession {
     /// during renegotiation, and it may not emit a second `didAddReceiver` when the same recv
     /// transceiver is reused for a subsequent share. Reconcile stored screen tracks against the
     /// current remote SDP so tiles disappear when sharing stops and reappear when sharing resumes.
-    #if canImport(WebRTC) && !os(Android)
+    #if !os(Android)
     private func appleTransceiver(
         for receiver: RTCRtpReceiver,
         in peerConnection: RTCPeerConnection
@@ -1223,7 +1220,7 @@ extension RTCSession {
     /// Remote screen sharers advertised in the current SFU remote SDP, including relay-style
     /// `m=video` legs that never produced a `remoteScreenTracksByParticipantId` mapping.
     func sdpAdvertisedActiveRemoteScreenShareParticipantIds(connection: RTCConnection) -> [String] {
-        #if canImport(WebRTC)
+        #if !os(Android)
         guard let remoteSdp = connection.peerConnection.remoteDescription?.sdp,
               !remoteSdp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return [] }
@@ -1235,7 +1232,7 @@ extension RTCSession {
 
     /// Retries SDP reconcile when screen-share was advertised before a live receiver existed.
     func reconcileDeferredAppleRemoteScreenTracksIfNeeded(connectionId: String) async {
-        #if canImport(WebRTC)
+        #if !os(Android)
         guard let connection = await connectionManager.findConnection(with: connectionId),
               isAppleSfuMediaConnection(connection),
               let remoteSdp = connection.peerConnection.remoteDescription?.sdp,
@@ -1306,7 +1303,7 @@ extension RTCSession {
         return remoteParticipantIds[0]
     }
 
-    #if canImport(WebRTC) && !os(Android)
+    #if !os(Android)
     func reconcileAppleRemoteScreenTracksAfterSetRemoteSDP(
         _ remoteSdp: String,
         connectionId: String
@@ -1917,7 +1914,7 @@ extension RTCSession {
         return participantIds
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     private func appleStableRemoteCameraTrackLabels(
         in sdp: String,
         connection: RTCConnection
@@ -2128,7 +2125,7 @@ extension RTCSession {
             if !connection.remoteScreenShareStopRequestedParticipantKeys.contains(relayKey) {
 #if os(Android)
                 let hasLiveScreenReceiver = rtcClient.getRemoteScreenVideoTrack(peerConnection: connection.peerConnection) != nil
-#elseif canImport(WebRTC)
+#elseif !os(Android)
                 let hasLiveScreenReceiver = !liveScreenReceiverCandidates(in: connection).isEmpty
 #else
                 let hasLiveScreenReceiver = false
@@ -2208,7 +2205,7 @@ extension RTCSession {
             connectionId: connectionId,
             participantKey: participantKey
         )
-#if canImport(WebRTC)
+#if !os(Android)
         let sustainedFlatObservation = remoteScreenIngressFlatSinceByKey[flatObservationKey].map {
             Date().timeIntervalSince($0) >= ScreenShareGroupCallContract.preemptWaitIngressCeasedMinimumFlatSeconds
         } ?? false
@@ -2542,7 +2539,7 @@ extension RTCSession {
         )
     }
 
-    #if canImport(WebRTC) && !os(Android)
+    #if !os(Android)
     private func appleSfuReceiverTrackMatchesProvisionedParticipant(
         receiver: RTCRtpReceiver,
         track: RTCVideoTrack,
@@ -2640,7 +2637,7 @@ extension RTCSession {
         return id
     }
 
-    #if canImport(WebRTC) && !os(Android)
+    #if !os(Android)
     private func resolvedAppleRemoteScreenParticipantId(
         streamIds: [String],
         trackId: String,
@@ -2852,7 +2849,7 @@ extension RTCSession {
             rhsTrackId: rhs.trackIdIfAvailable,
             lhsIsLive: lhs.isLiveVideoTrack,
             rhsIsLive: rhs.isLiveVideoTrack,
-            platformTracksIdentical: lhs.platformTrack === rhs.platformTrack
+            platformTracksIdentical: lhs === rhs
         )
     }
 
@@ -3104,7 +3101,7 @@ extension RTCSession {
 
             if let existing = connection.remoteVideoTracksByParticipantId[label.participantId] {
                 let existingTrackId = existing.trackIdIfAvailable
-                if existing.platformTrack === videoTrack.platformTrack, existingTrackId != nil {
+                if existing === videoTrack, existingTrackId != nil {
                     rememberAndroidResolvedRemoteCameraMedia(
                         participantId: label.participantId,
                         trackId: videoTrackId,
@@ -3469,7 +3466,7 @@ extension RTCSession {
                    ScreenShareAttachPolicy.shouldRebindScreenWrapper(
                     storedTrackId: existing.trackIdIfAvailable,
                     liveTrackId: liveTrack.trackIdIfAvailable,
-                    platformTracksIdentical: existing.platformTrack === liveTrack.platformTrack
+                    platformTracksIdentical: existing === liveTrack
                    ) {
                     connection.remoteScreenTracksByParticipantId[participantId] = liveTrack
                     connection.remoteScreenTrack = liveTrack
@@ -3654,7 +3651,7 @@ extension RTCSession {
     }
 #endif
 
-    #if canImport(WebRTC)
+    #if !os(Android)
     /// Disables and clears any *UUID-aliased* receiver FrameCryptors before we rebind a stable
     /// participant id to the same `RTPReceiver`. Two cryptors attached to one receiver in
     /// libwebrtc is undefined behavior, and a stale alias entry would otherwise linger in the
@@ -3802,7 +3799,7 @@ extension RTCSession {
         return connection.remoteParticipantId.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     /// Rebinds receiver FrameCryptors to live RTP receivers after SFU renegotiation completes.
     ///
     /// Receiver cryptors are often created during `setRemoteDescription` (inside reconcile) before
@@ -4207,7 +4204,7 @@ extension RTCSession {
     }
 #endif
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// Re-binds Apple WebRTC receiver `RTCFrameCryptor`s after a frame key is installed.
     ///
     /// Android calls `createReceiverEncryptedFrame` from its key-install paths; Apple historically
@@ -5003,7 +5000,7 @@ extension RTCSession {
                             message: "Android 1:1 SFU renegotiation: rebound current receiver FrameCryptors for participantId='\(remoteTrackOwner)' connId=\(updated.id)")
                     }
                 }
-#elseif canImport(WebRTC)
+#elseif !os(Android)
 
                 for sender in connection.peerConnection.senders {
                     let params = sender.parameters
@@ -5184,7 +5181,7 @@ extension RTCSession {
 #endif
             case .removedStream(_, let streamId):
                 self.logger.log(level: .info, message: "peerConnection did remove stream \(streamId)")
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
                 if RTCSession.isScreenShareId(streamId) {
                     let participantId = RTCSession.participantIdFromScreenShareId(streamId) ?? connection.id
                     if var updated = await connectionManager.findConnection(with: connection.id) {
@@ -5476,7 +5473,7 @@ extension RTCSession {
                             )
                         }
                     }
-#elseif canImport(WebRTC)
+#elseif !os(Android)
                 do {
                     await tryCompleteAppleDeferredReceivingMessageKey(connectionId: connection.id)
 
@@ -5549,7 +5546,7 @@ extension RTCSession {
 
                     if trackKind == kRTCMediaStreamTrackKindVideo, isScreenTrack,
                        let receiver = connection.peerConnection.receivers.first(where: { $0.track?.trackId == trackId }),
-                       let videoTrack = receiver.track as? WebRTC.RTCVideoTrack {
+                       let videoTrack = receiver.track as? RTCVideoTrack {
                         var updated = connection
                         let streamFallback = participantId.isEmpty ? connection.id : participantId
                         let relayFallback = ambiguousRelayScreenParticipantId(in: updated) ?? streamFallback
@@ -5608,7 +5605,7 @@ extension RTCSession {
                         }
                     } else if trackKind == kRTCMediaStreamTrackKindVideo, !isScreenTrack,
                        let receiver = connection.peerConnection.receivers.first(where: { $0.track?.trackId == trackId }),
-                       let videoTrack = receiver.track as? WebRTC.RTCVideoTrack {
+                       let videoTrack = receiver.track as? RTCVideoTrack {
                         var updated = connection
                         let cameraParticipantId: String = {
                             let trimmed = participantId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -5803,7 +5800,7 @@ extension RTCSession {
 
                     if trackKind == kRTCMediaStreamTrackKindAudio,
                        let receiver = connection.peerConnection.receivers.first(where: { $0.track?.trackId == trackId }),
-                       let audioTrack = receiver.track as? WebRTC.RTCAudioTrack {
+                       let audioTrack = receiver.track as? RTCAudioTrack {
                         var updated = connection
                         let audioParticipantId: String = {
                             let trimmed = participantId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -5980,7 +5977,7 @@ extension RTCSession {
                         break
                     }
 
-#if canImport(WebRTC)
+#if !os(Android)
                     // Start periodic stats logging so we can prove whether RTP is actually leaving the client.
                     await startOutboundRtpStatsLoggingIfEnabled(connectionId: connection.id)
                     // Always run outbound video flow probe (caller/callee correlation; not diagnostics-gated).
@@ -5999,7 +5996,7 @@ extension RTCSession {
                 }
                 if newState.state == .closed {
                     clearIceConnectedOrCompleted(connectionId: connection.id)
-#if canImport(WebRTC)
+#if !os(Android)
                     stopOutboundRtpStatsLogging(connectionId: connection.id)
                     stopOutboundVideoFlowProbe(connectionId: connection.id)
                     stopAdaptiveVideoSend(connectionId: connection.id)
@@ -6023,8 +6020,8 @@ extension RTCSession {
 #if os(Android)
                     let rtc = RTCIceCandidate(sdp: sdp, sdpMLineIndex: mLine, sdpMid: mid)
                     candidate = try IceCandidate(from: rtc, id: iceId)
-#elseif canImport(WebRTC)
-                    let rtc: WebRTC.RTCIceCandidate = WebRTC.RTCIceCandidate(sdp: sdp, sdpMLineIndex: mLine, sdpMid: mid)
+#elseif !os(Android)
+                    let rtc: RTCIceCandidate = RTCIceCandidate(sdp: sdp, sdpMLineIndex: mLine, sdpMid: mid)
                     candidate = try IceCandidate(from: rtc, id: iceId)
 #endif
 
@@ -6087,7 +6084,7 @@ extension RTCSession {
                     default:
                         break
                     }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
                     await reconcileDeferredAppleRemoteScreenTracksIfNeeded(connectionId: connection.id)
 #endif
                 }
@@ -6123,7 +6120,7 @@ extension RTCSession {
 
                 if newState.state == .failed || newState.state == .disconnected || newState.state == .closed {
                     cancelDisconnectGraceTask()
-#if canImport(WebRTC)
+#if !os(Android)
                     stopOutboundRtpStatsLogging(connectionId: connection.id)
                     stopOutboundVideoFlowProbe(connectionId: connection.id)
 #endif
@@ -6166,7 +6163,7 @@ extension RTCSession {
                     continue
                 }
 #endif
-#if canImport(WebRTC)
+#if !os(Android)
                 do {
 #if !os(Android)
                     if trackKind == "video", isGroupCallConnection(connection.id) {
@@ -6246,7 +6243,7 @@ extension RTCSession {
 #endif
             case .dataChannel(let connectionId, let channelLabel):
                 logger.log(level: .info, message: "Data channel '\(channelLabel)' opened for connection \(connectionId)")
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
                 if let dataChannel = connection.delegateWrapper.delegate?.getDataChannel(for: channelLabel) {
                     var updated = connection
                     updated.dataChannels[channelLabel] = dataChannel

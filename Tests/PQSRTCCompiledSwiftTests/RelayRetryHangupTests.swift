@@ -1,9 +1,6 @@
 import Foundation
 import NeedleTailAsyncSequence
 import Testing
-#if canImport(WebRTC)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
@@ -51,7 +48,7 @@ struct RelayRetryHangupTests {
         session.inboundCandidateConsumers[connectionId.normalizedConnectionId] = consumer
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     @Test("a hangup while a relay retry is suspended leaves no peer connection and sends no offer")
     func hangupDuringRelayRetryLeavesNoPeerConnection() async throws {
         let transport = Transport()

@@ -16,7 +16,7 @@
 //
 
 #if !os(Android)
-import WebRTC
+import AVFoundation
 #endif
 import NeedleTailLogger
 

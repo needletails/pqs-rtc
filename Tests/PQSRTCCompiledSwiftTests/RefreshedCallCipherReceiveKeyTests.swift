@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// A refreshed `call_cipher` must replace the receive key even when the receiver is already
 /// `.complete`.
@@ -68,7 +67,6 @@ struct RefreshedCallCipherReceiveKeyTests {
             secretName: local.secretName)
 
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed

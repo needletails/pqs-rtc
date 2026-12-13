@@ -16,9 +16,8 @@
 //
 
 #if os(iOS) || os(macOS)
+@preconcurrency import Metal
 @preconcurrency import AVKit
-@preconcurrency import WebRTC
-import NeedleTailMediaKit
 import NeedleTailLogger
 import CoreVideo
 import CoreImage
@@ -29,7 +28,6 @@ import UIKit
 
 
 // MARK: - Sendable Extensions
-extension RTCVideoFrame: @retroactive @unchecked Sendable {}
 extension CMSampleBuffer: @retroactive @unchecked Sendable {}
 
 @MainActor
@@ -939,7 +937,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
                 )
             }
             
-            let info = try await metalProcessor.createMetalImage(
+            let texture = try await metalProcessor.createMetalImage(
                 fromPixelBuffer: pixelBuffer,
                 parentBounds: renderBounds,
                 scaleInfo: scaleInfo,
@@ -951,7 +949,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
                 throw SampleBufferViewRendererError.delegateNotSet
             }
             
-            try await delegate.passTexture(texture: info.texture)
+            try await delegate.passTexture(texture: texture)
             lastSuccessfulRemoteVideoOutputUptimeNs = DispatchTime.now().uptimeNanoseconds
             
         } catch {
@@ -1212,7 +1210,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
                 )
             }
 
-            let info = try await metalProcessor.createMetalImage(
+            let texture = try await metalProcessor.createMetalImage(
                 fromI420Buffer: buffer,
                 parentBounds: renderBounds,
                 scaleInfo: scaleInfo,
@@ -1224,7 +1222,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
                 throw SampleBufferViewRendererError.delegateNotSet
             }
             
-            try await delegate.passTexture(texture: info.texture)
+            try await delegate.passTexture(texture: texture)
             lastSuccessfulRemoteVideoOutputUptimeNs = DispatchTime.now().uptimeNanoseconds
             
         } catch {

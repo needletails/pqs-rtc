@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-@preconcurrency import WebRTC
+#if !os(Android)
 
 /// A UUID-labelled conference receiver must not take over a mapped participant's FrameCryptor.
 ///
@@ -25,7 +24,6 @@ struct ConferenceUuidReceiverCryptorBindingTests {
 
     private func makePeerConnection() throws -> RTCPeerConnection {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed

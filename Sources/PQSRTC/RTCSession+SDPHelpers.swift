@@ -15,9 +15,6 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if !os(Android)
-@preconcurrency import WebRTC
-#endif
 import Foundation
 import NeedleTailLogger
 
@@ -985,7 +982,7 @@ extension RTCSession {
         hasAudio: Bool,
         hasVideo: Bool,
         iceRestart: Bool = false
-    ) throws -> WebRTC.RTCMediaConstraints {
+    ) throws -> RTCMediaConstraints {
         guard hasAudio || hasVideo else {
             throw SDPHandlerError.invalidConstraints("At least one media type must be enabled")
         }
@@ -1010,7 +1007,7 @@ extension RTCSession {
             "googDscp": kRTCMediaConstraintsValueTrue
         ]
         
-        let constraints = WebRTC.RTCMediaConstraints(
+        let constraints = RTCMediaConstraints(
             mandatoryConstraints: mandatoryConstraints,
             optionalConstraints: optionalConstraints
         )
@@ -1030,7 +1027,7 @@ extension RTCSession {
         hasAudio: Bool,
         hasVideo: Bool,
         iceRestart: Bool = false
-    ) async throws -> WebRTC.RTCSessionDescription {
+    ) async throws -> RTCSessionDescription {
         do {
             let constraints = try createMediaConstraints(hasAudio: hasAudio, hasVideo: hasVideo, iceRestart: iceRestart)
             
@@ -1070,7 +1067,7 @@ extension RTCSession {
         for connection: RTCConnection,
         hasAudio: Bool,
         hasVideo: Bool
-    ) async throws -> WebRTC.RTCSessionDescription {
+    ) async throws -> RTCSessionDescription {
         do {
             let constraints = try createMediaConstraints(hasAudio: hasAudio, hasVideo: hasVideo)
             
@@ -1097,7 +1094,7 @@ extension RTCSession {
     }
     
     nonisolated func setRemoteSDP(
-        _ sdp: WebRTC.RTCSessionDescription,
+        _ sdp: RTCSessionDescription,
         for connection: RTCConnection
     ) async throws {
         do {
@@ -1113,7 +1110,7 @@ extension RTCSession {
             await reconcileAppleRemoteParticipantCameraTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
             await reconcileAppleRemoteParticipantAudioTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
             await reconcileAppleRemoteScreenTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
             await disableLeftoverAppleSfuReceiverTracksAfterRemoteSDP(connectionId: connection.id)
             if Self.isTrueOneToOneSfuRoom(call: connection.call),
                let refreshed = await self.connectionManager.findConnection(with: connection.id) {
@@ -1142,18 +1139,12 @@ extension RTCSession {
         hasVideo: Bool
     ) async throws -> RTCSessionDescription {
         do {
-            let constraints = self.rtcClient.createConstraints(["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"])
+            let constraints = RTCMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"], optionalConstraints: nil)
             self.logger.log(level: .info, message: "Generating SDP offer for connection: \(connection.id)")
             
             let client: AndroidRTCClient = self.rtcClient
-            
-            // SKIP INSERT: if (pqsrtc.module.AndroidRTCViewSupport.verboseNativeLogsEnabled()) android.util.Log.d("AndroidRTCClient", "Android: Starting createOffer in SDPHandler")
-            // SKIP INSERT: if (pqsrtc.module.AndroidRTCViewSupport.verboseNativeLogsEnabled()) android.util.Log.d("AndroidRTCClient", "Android: Connection ID: " + connection.id)
-            
+
             let description: RTCSessionDescription = try await client.createOffer(constraints: constraints)
-            
-            // SKIP INSERT: if (pqsrtc.module.AndroidRTCViewSupport.verboseNativeLogsEnabled()) android.util.Log.d("AndroidRTCClient", "Android: createOffer completed in SDPHandler")
-            // SKIP INSERT: if (pqsrtc.module.AndroidRTCViewSupport.verboseNativeLogsEnabled()) android.util.Log.d("AndroidRTCClient", "Android Offer SDP:\n" + description.sdp)
             
             self.logger.log(level: .info, message: "Android Offer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
             
@@ -1179,7 +1170,7 @@ extension RTCSession {
     ) async throws -> RTCSessionDescription {
         do {
             let client: AndroidRTCClient = self.rtcClient
-            let constraints = client.createConstraints(["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"])
+            let constraints = RTCMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"], optionalConstraints: nil)
             
             self.logger.log(level: .info, message: "Generating SDP answer for connection: \(connection.id)")
             
@@ -1217,7 +1208,7 @@ extension RTCSession {
             try await client.setRemoteDescription(sdp)
             self.logger.log(level: .info, message: "Successfully set remote SDP\n \(sdp.sdp)")
             self.logger.log(level: .info, message: "Remote SDP summary after set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
-            if sdp.typeDescription == "OFFER" {
+            if sdp.type == .offer {
                 await rememberAndroidRemoteOfferSdp(sdp.sdp, connectionId: connection.id)
             }
             await reconcileAndroidRemoteParticipantCameraTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)

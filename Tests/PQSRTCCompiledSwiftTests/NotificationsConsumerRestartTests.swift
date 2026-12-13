@@ -1,13 +1,10 @@
 import Foundation
 import Testing
 import NeedleTailLogger
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 /// Two `handleNotificationsStream()` calls in one actor-isolated step, before the first
 /// consumer task has reached the actor (createPeerConnection followed by createOffer,
 /// createAnswer or setRemote can do this). Returns the task after each call.
@@ -56,7 +53,6 @@ struct NotificationsConsumerRestartTests {
 
         let localIdentity = try await KeyManager().generateSenderIdentity(connectionId: connectionId, secretName: "sender")
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let peerConnection = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
         let delegateWrapper = RTCPeerConnectionDelegateWrapper(

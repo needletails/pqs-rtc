@@ -26,10 +26,7 @@ enum RemoteDescriptionApplyResult: Equatable, Sendable {
 import BinaryCodable
 import DequeModule
 #if !os(Android)
-@preconcurrency import WebRTC
-#endif
-#if SKIP
-import org.webrtc.__
+import AVFoundation
 #endif
 
 extension RTCSession {
@@ -204,12 +201,12 @@ extension RTCSession {
 #if os(Android)
         let remoteApplyResult = try await setRemote(
             sdp: RTCSessionDescription(
-                typeDescription: "OFFER",
+                type: .offer,
                 sdp: modified),
             call: call)
 #else
         let remoteApplyResult = try await setRemote(sdp:
-                                WebRTC.RTCSessionDescription(
+                                RTCSessionDescription(
                                     type: sdp.type.rtcSdpType,
                                     sdp: modified),
                             call: call)
@@ -269,7 +266,7 @@ extension RTCSession {
             )
             throw RTCErrors.deferredSfuRenegotiationOffer(renegotiationNormId)
         }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         if sdp.type == .offer,
            let connection = await connectionManager.findConnection(with: call.sharedCommunicationId) {
             if connection.peerConnection.signalingState == .haveLocalOffer {
@@ -290,7 +287,7 @@ extension RTCSession {
                         level: .info,
                         message: "Rolling back local SFU offer to accept inbound renegotiation offer for \(call.sharedCommunicationId)")
                     try await connection.peerConnection.setLocalDescription(
-                        WebRTC.RTCSessionDescription(type: .rollback, sdp: ""))
+                        RTCSessionDescription(type: .rollback, sdp: ""))
                     if hadStoppedLocalScreenShare {
                         await enforceAppleOutboundScreenShareStoppedAfterSfuOfferRollback(
                             connectionId: connection.id
@@ -346,16 +343,16 @@ extension RTCSession {
 #if os(Android)
         let remoteApplyResult = try await setRemote(
             sdp: RTCSessionDescription(
-                typeDescription: "OFFER",
+                type: .offer,
                 sdp: modified),
             call: call)
 #else
         let remoteApplyResult = try await setRemote(sdp:
-                                WebRTC.RTCSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
+                                RTCSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
                             call: call)
 #endif
         guard remoteApplyResult == .applied else { throw RTCErrors.connectionNotFound }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         if let connection = await connectionManager.findConnection(with: call.sharedCommunicationId),
            connection.localScreenTrack != nil {
             await ensureAppleOutboundScreenShareBeforeSfuNegotiation(connection: connection)
@@ -388,7 +385,7 @@ extension RTCSession {
             }
         }
 #endif
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         sfuRenegotiationReceiverCryptorRebindDeferredConnectionIds.remove(renegotiationNormId)
         if let connection = await connectionManager.findConnection(with: answered.sharedCommunicationId),
            let remoteSdp = connection.peerConnection.remoteDescription?.sdp {
@@ -436,7 +433,7 @@ extension RTCSession {
             pendingDeferredSfuRenegotiationOffers[normId] = pending
             return
         }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         guard connection.peerConnection.signalingState == .stable else {
             pendingDeferredSfuRenegotiationOffers[normId] = pending
             return
@@ -558,7 +555,7 @@ extension RTCSession {
             )
             return
         }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         if let connection = await connectionManager.findConnection(with: call.sharedCommunicationId),
            let remoteSdp = connection.peerConnection.remoteDescription?.sdp {
             let activeRelayMids = Self.remoteActiveIncomingScreenShareVideoMids(in: remoteSdp)
@@ -687,12 +684,12 @@ extension RTCSession {
 #if os(Android)
         let remoteApplyResult = try await setRemote(
             sdp: RTCSessionDescription(
-                typeDescription: "ANSWER",
+                type: .answer,
                 sdp: modified),
             call: call)
 #else
         let remoteApplyResult = try await setRemote(sdp:
-                                WebRTC.RTCSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
+                                RTCSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
                             call: call)
 #endif
         guard remoteApplyResult == .applied else { return }
@@ -1065,7 +1062,7 @@ extension RTCSession {
                 isGroupCall: connection.id.isGroupCall
             )
 
-            description = RTCSessionDescription(typeDescription: description.typeDescription, sdp: modified)
+            description = RTCSessionDescription(type: description.type, sdp: modified)
 
             logger.log(level: .info, message: "Android Modified Offer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
 
@@ -1074,10 +1071,10 @@ extension RTCSession {
             sdp = try SessionDescription(fromRTC: description)
 #else
             // Generate SDP offer using the new SDPHandler
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
             await ensureAppleOutboundScreenShareBeforeSfuNegotiation(connection: connection)
 #endif
-            var description: WebRTC.RTCSessionDescription = try await generateSDPOffer(
+            var description: RTCSessionDescription = try await generateSDPOffer(
                 for: connection,
                 hasAudio: true,
                 hasVideo: hasVideo,
@@ -1091,7 +1088,7 @@ extension RTCSession {
                 isGroupCall: connection.id.isGroupCall
             )
 
-            description = WebRTC.RTCSessionDescription(type: description.type, sdp: modified)
+            description = RTCSessionDescription(type: description.type, sdp: modified)
 
             logger.log(level: .info, message: "Apple Platform Modified Offer SDP:\n\(description.sdp)")
 
@@ -1213,7 +1210,7 @@ extension RTCSession {
                     vp8OnlyVideo: false,
                     preserveAudioDirectionsForMids: Self.audioMids(in: description.sdp))
             }
-            description = RTCSessionDescription(typeDescription: description.typeDescription, sdp: modified)
+            description = RTCSessionDescription(type: description.type, sdp: modified)
 
             logger.log(level: .info, message: "Android Modified Answer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
 
@@ -1223,7 +1220,7 @@ extension RTCSession {
             logger.log(level: .info, message: "Android applied local answer SDP connection=\(connection.id)")
 
             sdp = try SessionDescription(fromRTC: description)
-#elseif canImport(WebRTC)
+#elseif !os(Android)
 #if !os(Android)
             await ensureAppleOutboundScreenShareBeforeSfuNegotiation(connection: connection)
             if connection.localScreenTrack == nil,
@@ -1234,7 +1231,7 @@ extension RTCSession {
                 )
             }
 #endif
-            var description: WebRTC.RTCSessionDescription = try await generateSDPAnswer(for: connection, hasAudio: true, hasVideo: call.supportsVideo)
+            var description: RTCSessionDescription = try await generateSDPAnswer(for: connection, hasAudio: true, hasVideo: call.supportsVideo)
             let remoteDescriptionSdp = connection.peerConnection.remoteDescription?.sdp ?? ""
             let modified = await ScreenShareGroupCallSDPPolicy.applyAnswerModificationPlan(
                 session: self,
@@ -1245,7 +1242,7 @@ extension RTCSession {
                 isGroupCall: connection.id.isGroupCall
             )
 
-            description = WebRTC.RTCSessionDescription(type: description.type, sdp: modified)
+            description = RTCSessionDescription(type: description.type, sdp: modified)
 
             logger.log(level: .info, message: "Apple Platform Modified Answer SDP:\n\(description.sdp)")
 
@@ -1285,7 +1282,7 @@ extension RTCSession {
     /// can crash Apple WebRTC), which would end a live call. Logs and returns true for such an answer.
     private func isStaleRemoteAnswer(isAnswer: Bool, connection: RTCConnection, call: Call) -> Bool {
         guard isAnswer else { return false }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         let isStable = connection.peerConnection.signalingState == .stable
 #else
         // Android reads the state its peer observer last reported: native `signalingState()`
@@ -1345,7 +1342,7 @@ extension RTCSession {
                 throw RTCErrors.invalidConfiguration("Connection must be created before setting remote SDP.")
             }
 
-            let isAnswer = sdp.typeDescription.caseInsensitiveCompare("ANSWER") == .orderedSame
+            let isAnswer = sdp.type == .answer
             if isStaleRemoteAnswer(isAnswer: isAnswer, connection: connection, call: call) {
                 return .dropped
             }
@@ -1372,7 +1369,7 @@ extension RTCSession {
                 stripSsrcLines: false,
                 preserveAudioDirectionsForMids: preserveAudioDirectionsForMids,
                 preserveVideoDirectionsForMids: prepared.preserveVideoDirectionsForMids)
-            modifiedSdp = RTCSessionDescription(typeDescription: sdp.typeDescription, sdp: modified)
+            modifiedSdp = RTCSessionDescription(type: sdp.type, sdp: modified)
 
             // Set remote SDP using the new SDPHandler
             try await setRemoteSDP(modifiedSdp, for: connection)
@@ -1406,7 +1403,7 @@ extension RTCSession {
 
     @discardableResult
     func setRemote(
-        sdp: WebRTC.RTCSessionDescription,
+        sdp: RTCSessionDescription,
         call: Call
     ) async throws -> RemoteDescriptionApplyResult {
         logger.log(level: .info, message: "Setting remote SDP for call: \(call.sharedCommunicationId)")
@@ -1450,7 +1447,7 @@ extension RTCSession {
                 stripSsrcLines: false,
                 preserveAudioDirectionsForMids: preserveAudioDirectionsForMids,
                 preserveVideoDirectionsForMids: preserveVideoDirectionsForMids)
-            modifiedSdp = WebRTC.RTCSessionDescription(type: sdp.type, sdp: modified)
+            modifiedSdp = RTCSessionDescription(type: sdp.type, sdp: modified)
 
             // Set remote SDP using the new SDPHandler
             try await setRemoteSDP(modifiedSdp, for: connection)
@@ -1486,7 +1483,7 @@ extension RTCSession {
     }
 
     private func recoverFromScreenShareAnswerSetRemoteFailureIfNeeded(
-        sdp: WebRTC.RTCSessionDescription,
+        sdp: RTCSessionDescription,
         call: Call,
         errorDescription: String
     ) async -> Bool {
@@ -1506,7 +1503,7 @@ extension RTCSession {
         if connection.peerConnection.signalingState == .haveLocalOffer {
             do {
                 try await connection.peerConnection.setLocalDescription(
-                    WebRTC.RTCSessionDescription(type: .rollback, sdp: "")
+                    RTCSessionDescription(type: .rollback, sdp: "")
                 )
             } catch {
                 logger.log(level: .warning, message: "Failed to rollback failed screen-share offer: \(error)")
@@ -1568,8 +1565,8 @@ extension RTCSession {
         case NTASequenceStateMachine.NextNTAResult.ready(let candidate):
             //we need to find if last id contained in deq
             let iceCandidate = candidate.item
-#if canImport(WebRTC)
-            let ice: WebRTC.RTCIceCandidate = WebRTC.RTCIceCandidate(
+#if !os(Android)
+            let ice: RTCIceCandidate = RTCIceCandidate(
                 sdp: iceCandidate.sdp,
                 sdpMLineIndex: iceCandidate.sdpMLineIndex,
                 sdpMid: iceCandidate.sdpMid
@@ -1577,7 +1574,7 @@ extension RTCSession {
             try await connection.peerConnection.add(ice)
 #elseif os(Android)
             let ice: RTCIceCandidate = RTCIceCandidate(sdp: iceCandidate.sdp, sdpMLineIndex: iceCandidate.sdpMLineIndex, sdpMid: iceCandidate.sdpMid ?? "")
-            try self.rtcClient.addIceCandidate(ice)
+            try await self.rtcClient.addIceCandidate(ice)
 #endif
             lastId = iceCandidate.id
             logger.log(level: .info, message: "Added Ice Candidate\n Id: \(iceCandidate.id)")
@@ -1597,8 +1594,8 @@ extension RTCSession {
             switch result {
             case NTASequenceStateMachine.NextNTAResult.ready(let candidate):
                 let iceCandidate = candidate.item
-#if canImport(WebRTC)
-                let ice: WebRTC.RTCIceCandidate = WebRTC.RTCIceCandidate(
+#if !os(Android)
+                let ice: RTCIceCandidate = RTCIceCandidate(
                     sdp: iceCandidate.sdp,
                     sdpMLineIndex: iceCandidate.sdpMLineIndex,
                     sdpMid: iceCandidate.sdpMid
@@ -1606,7 +1603,7 @@ extension RTCSession {
                 try await connection.peerConnection.add(ice)
 #elseif os(Android)
                 let ice: RTCIceCandidate = RTCIceCandidate(sdp: iceCandidate.sdp, sdpMLineIndex: iceCandidate.sdpMLineIndex, sdpMid: iceCandidate.sdpMid ?? "")
-                try self.rtcClient.addIceCandidate(ice)
+                try await self.rtcClient.addIceCandidate(ice)
 #endif
                 lastId = iceCandidate.id
                 processedCount += 1

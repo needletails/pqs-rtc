@@ -1,8 +1,5 @@
 import Foundation
 import Testing
-#if canImport(WebRTC)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
@@ -20,7 +17,7 @@ struct LiveRejoinMediaReleaseTests {
         func didEnd(call: Call, endState: CallStateMachine.EndState) async throws {}
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     @Test("releasing an ended attempt's media leaves a live same-room rejoin's tracks in place")
     func endedAttemptReleaseKeepsLiveRejoinMedia() async throws {
         let session = await RTCSession(

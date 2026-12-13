@@ -218,7 +218,7 @@ struct CallConferenceTests {
 
     @Test("screen share system audio egress flag matches WebRTC build")
     func screenShareSystemAudioEgressMatchesBuild() {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         #expect(RTCSession.supportsScreenShareSystemAudioEgress == true)
 #else
         #expect(RTCSession.supportsScreenShareSystemAudioEgress == false)

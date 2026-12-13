@@ -3,7 +3,7 @@ import Testing
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 
 /// The sender-transformer drain must still wait when teardown runs in a cancelled task.
 ///

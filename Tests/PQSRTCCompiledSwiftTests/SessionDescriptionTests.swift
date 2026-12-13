@@ -1,7 +1,6 @@
 import Foundation
 import Testing
-#if canImport(WebRTC)
-@preconcurrency import WebRTC
+#if !os(Android)
 @testable import PQSRTC
 
 @Suite(.serialized)

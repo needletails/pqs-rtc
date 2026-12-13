@@ -21,8 +21,8 @@ import NeedleTailLogger
 import DoubleRatchetKit
 import DequeModule
 import NeedleTailAsyncSequence
-#if canImport(WebRTC)
-@preconcurrency import WebRTC
+#if !os(Android)
+import AVFoundation
 #endif
 
 /// Primary entry point for 1:1 and SFU group calls.
@@ -72,7 +72,7 @@ public actor RTCSession {
     // That wrapper is created when the local WebRTC video track is created, which may happen
     // after the preview UI starts. We expose an event-driven "await wrapper" API to avoid
     // polling or retry loops in controllers.
-#if canImport(WebRTC)
+#if !os(Android)
     private var pendingVideoCaptureWrapperWaiters: [String: [CheckedContinuation<RTCVideoCaptureWrapper?, Never>]] = [:]
     
     /// Resolves when the connection's `rtcVideoCaptureWrapper` is available, or returns `nil`
@@ -562,7 +562,7 @@ public actor RTCSession {
 
     // MARK: - Adaptive video send control (Android)
     //
-    // Mirrors the Apple implementation but uses `org.webrtc.PeerConnection.getStats`.
+    // Mirrors the Apple implementation.
     var adaptiveVideoSendTasksByConnectionId: [String: Task<Void, Never>] = [:]
     var adaptiveVideoLastAppliedByConnectionId: [String: (bitrateBps: Int, framerate: Int, scaleResolutionDownBy: Double)] = [:]
     /// Last logged adaptive yield / fps / scale transition (info, once per change).
@@ -577,11 +577,12 @@ public actor RTCSession {
     
 #if os(Android)
     
-    /// SkipRTC client used to drive WebRTC on Android platforms.
-    ///
-    /// This is a shared singleton wrapper around the underlying Android WebRTC stack.
-    let rtcClient = AndroidRTCClient()
-#elseif canImport(WebRTC)
+    /// The current connection with this side's tracks and cryptors.
+    let rtcClient: AndroidRTCClient
+
+    /// The camera, the screen and the video views, which `rtcClient` starts and stops.
+    let androidMedia = AndroidCallMedia()
+#elseif !os(Android)
     
     /// WebRTC frame-cryptor key provider used for frame-level E2EE on Apple platforms.
     var keyProvider: RTCFrameCryptorKeyProvider?
@@ -851,7 +852,7 @@ public actor RTCSession {
     /// keys are established with one device, ignore sibling-device payloads for this room.
     var oneToOneSfuLockedRemoteDeviceIdByNormalizedConnectionId: [String: String] = [:]
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// Delegate that surfaces frame-cryptor events for debugging and monitoring.
     var frameCryptorDelegate = FrameCryptorDelegate()
 
@@ -1207,7 +1208,7 @@ public actor RTCSession {
                 participantId: participantId))
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// Apple delegate entry point: maps `RTCFrameCryptorState` to the shared transition handler.
     func handleFrameCryptorStateTransition(participantId: String, state: RTCFrameCryptorState) {
         let description: String
@@ -1919,7 +1920,7 @@ public actor RTCSession {
         }
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// Legacy/test context for Apple receive-key retries.
     ///
     /// The current `call_cipher` path derives and stores the receive key immediately, even when
@@ -2321,7 +2322,7 @@ public actor RTCSession {
     }
 
     // MARK: - Peer-connection factory & initialization
-#if canImport(WebRTC)
+#if !os(Android)
     /// Mixes screen-share system audio into the outbound mic capture path.
     /// Installed as the factory's `capturePostProcessingDelegate`; inert
     /// (no buffer modification) unless a system-audio share is active.
@@ -2335,24 +2336,11 @@ public actor RTCSession {
     )
 #endif
 
-    /// Retained for the lifetime of the factory. The peer connection factory does
-    /// not keep a strong reference to the processing module; if this object is
-    /// released, `capturePostProcessingDelegate` is cleared and ReplayKit /
-    /// ScreenCaptureKit audio is pushed into the mixer but never reaches RTP.
-    static let screenShareSystemAudioProcessingModule: RTCDefaultAudioProcessingModule = {
-        RTCDefaultAudioProcessingModule(
-            config: nil,
-            capturePostProcessingDelegate: screenShareSystemAudioProcessor,
-            renderPreProcessingDelegate: nil
-        )
-    }()
-
     private static let systemAudioShareBypassLock = NSLock()
     nonisolated(unsafe) private static var systemAudioShareVoiceProcessingBypassCount = 0
 
     /// Rebinds the capture post-processor and prepares WebRTC to mix system audio.
     static func activateSystemAudioCaptureProcessing() {
-        screenShareSystemAudioProcessingModule.capturePostProcessingDelegate = screenShareSystemAudioProcessor
         screenShareSystemAudioProcessor.prepareForSystemAudioShare()
 
         systemAudioShareBypassLock.withLock {
@@ -2376,35 +2364,7 @@ public actor RTCSession {
         }
     }
 
-    static let factory: RTCPeerConnectionFactory = {
-        RTCInitializeSSL()
-        let videoEncoderFactory = RTCDefaultVideoEncoderFactory()
-        let supportedCodecs = videoEncoderFactory.supportedCodecs()
-#if os(iOS)
-        // iOS sender freezes are strongly correlated with VideoToolbox/H264 stalls
-        // (outbound frames flat while capture continues). Prefer VP8 to avoid VT path.
-        if let preferredCodec = supportedCodecs.first(where: { $0.name.uppercased() == "VP8" }) {
-            videoEncoderFactory.preferredCodec = preferredCodec
-        } else if let preferredCodec = supportedCodecs.first(where: { $0.parameters["profile-level-id"] == kRTCMaxSupportedH264ProfileLevelConstrainedBaseline }) {
-            videoEncoderFactory.preferredCodec = preferredCodec
-        }
-#else
-        if let preferredCodec = supportedCodecs.first(where: { $0.parameters["profile-level-id"] == kRTCMaxSupportedH264ProfileLevelConstrainedBaseline }) {
-            videoEncoderFactory.preferredCodec = preferredCodec
-        }
-#endif
-        let videoDecoderFactory = RTCDefaultVideoDecoderFactory()
-        // `.platformDefault` + `bypassVoiceProcessing: false` matches the ADM the
-        // plain `init(encoderFactory:decoderFactory:)` produced; the only change
-        // is the audio processing module carrying the screen-share audio mixer.
-        return RTCPeerConnectionFactory(
-            audioDeviceModuleType: .platformDefault,
-            bypassVoiceProcessing: false,
-            encoderFactory: videoEncoderFactory,
-            decoderFactory: videoDecoderFactory,
-            audioProcessingModule: screenShareSystemAudioProcessingModule
-        )
-    }()
+    static let factory = RTCPeerConnectionFactory()
 #endif
     
     /// Creates a session.
@@ -2435,6 +2395,9 @@ public actor RTCSession {
         self.password = password
         self.iceTransportPolicyStrategy = iceTransportPolicyStrategy
         self.iceDisconnectGracePeriodMs = iceDisconnectGracePeriodMs
+#if os(Android)
+        self.rtcClient = AndroidRTCClient(capture: androidMedia)
+#endif
         self.logger = logger
         self.logLevel = RTCSessionLogFilter.resolved(sessionLogLevel: logLevel)
         self.connectionManager = RTCConnectionManager(
@@ -2455,7 +2418,7 @@ public actor RTCSession {
         self._pcRatchetManager = MessageRatchet(executor: executor)
         await _pcRatchetManager.setLogLevel(self.logLevel)
 
-#if canImport(WebRTC)
+#if !os(Android)
         // FrameCryptor key provider is created lazily when encryption is enabled.
         if enableEncryption {
             ensureFrameKeyProviderIfNeeded()
@@ -2474,7 +2437,7 @@ public actor RTCSession {
             rtcClient.ensureKeyProvider(sharedKeyMode: frameEncryptionKeyMode == .shared, ratchetSalt: ratchetSalt)
         }
 #endif
-#if canImport(WebRTC)
+#if !os(Android)
         // H1: forward cryptor state transitions into e2eeStateStream instead of log-only.
         frameCryptorDelegate.setStateChangeHandler { [weak self] participantId, state in
             guard let self else { return }
@@ -2483,7 +2446,7 @@ public actor RTCSession {
 #endif
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// Ensures the WebRTC frame-cryptor key provider exists when frame encryption is enabled.
     ///
     /// This is intentionally idempotent and safe to call repeatedly.
@@ -2496,16 +2459,12 @@ public actor RTCSession {
         // DECRYPTIONFAILED (delegate event) instead of silently dropping frames forever.
         // 32 consecutive failures ≈ 1s of video; explicit setKey always recovers.
         // ratchetWindowSize 8 lets the receiver catch up when a sender ratchets forward.
-        // No uncrypted magic bytes: WebRTC would pass any frame ending in them through
-        // undecrypted, so a relay could inject keyless media.
         keyProvider = RTCFrameCryptorKeyProvider(
             ratchetSalt: ratchetSalt,
             ratchetWindowSize: 8,
             sharedKeyMode: frameEncryptionKeyMode == .shared,
-            uncryptedMagicBytes: nil,
             failureTolerance: 32,
-            keyRingSize: 16,
-            discardFrameWhenCryptorNotReady: true)
+            keyRingSize: 16)
     }
 #endif
 
@@ -2598,7 +2557,7 @@ public actor RTCSession {
     }
 }
 
-#if canImport(WebRTC)
+#if !os(Android)
 extension RTCSession {
     struct InboundVideoCounters: Sendable {
         let audioPacketsReceived: Int64

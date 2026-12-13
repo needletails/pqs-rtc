@@ -2,8 +2,7 @@ import Testing
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 @Suite(.serialized)
 struct WebRTCStateWrappersTests {

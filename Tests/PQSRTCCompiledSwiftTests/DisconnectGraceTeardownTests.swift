@@ -1,13 +1,10 @@
 import Foundation
 import Testing
 import NeedleTailLogger
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 private extension RTCSession {
     /// Arms the timer and returns its task in one actor step, so a short grace period cannot
     /// expire before the test holds the handle.
@@ -62,7 +59,6 @@ struct DisconnectGraceTeardownTests {
 
         let localIdentity = try await KeyManager().generateSenderIdentity(connectionId: connectionId, secretName: "sender")
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let peerConnection = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
         let delegateWrapper = RTCPeerConnectionDelegateWrapper(

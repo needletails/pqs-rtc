@@ -15,9 +15,6 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if !os(Android)
-@preconcurrency import WebRTC
-#endif
 import NeedleTailLogger
 import Foundation
 import DoubleRatchetKit
@@ -120,15 +117,15 @@ import FoundationEssentials
     /// Remote participants we asked to stop sharing via ``PacketFlag/screenSharePreempt``.
     /// Used to clear stale UUID relay mappings once SFU renegotiation completes.
     var remoteScreenShareStopRequestedParticipantKeys: Set<String> = []
-#elseif canImport(WebRTC)
-    public let peerConnection: WebRTC.RTCPeerConnection
+#elseif !os(Android)
+    public let peerConnection: RTCPeerConnection
     internal var rtcVideoCaptureWrapper: RTCVideoCaptureWrapper?
     internal var screenCaptureWrapper: RTCVideoCaptureWrapper?
-    public var localVideoTrack: WebRTC.RTCVideoTrack?
-    public var localScreenTrack: WebRTC.RTCVideoTrack?
+    public var localVideoTrack: RTCVideoTrack?
+    public var localScreenTrack: RTCVideoTrack?
     /// Local mic publish track (Apple). Stored so mute can target the same object WebRTC captures from when `RTCRtpSender.track` is nil or swapped during negotiation.
-    public var localAudioTrack: WebRTC.RTCAudioTrack?
-    public var remoteVideoTrack: WebRTC.RTCVideoTrack?
+    public var localAudioTrack: RTCAudioTrack?
+    public var remoteVideoTrack: RTCVideoTrack?
     /// Extra sinks (e.g. PiP) attached via ``RTCSession/addAuxiliaryRemoteVideoRenderer``; kept on the connection so SFU renegotiation can move them to a replaced inbound track.
     var auxiliaryRemoteVideoRenderers: [RTCVideoRenderWrapper] = []
     var dataChannels: [String: RTCDataChannel] = [:]
@@ -138,10 +135,10 @@ import FoundationEssentials
     /// The SDK maps stable sender `participantId` -> track/cryptor. Apple receivers can appear first
     /// under UUID-like SFU placeholders, so `RTCSession` later reconciles these maps from SDP `msid`
     /// lines before binding receiver FrameCryptors.
-    public var remoteVideoTracksByParticipantId: [String: WebRTC.RTCVideoTrack] = [:]
-    public var remoteAudioTracksByParticipantId: [String: WebRTC.RTCAudioTrack] = [:]
+    public var remoteVideoTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    public var remoteAudioTracksByParticipantId: [String: RTCAudioTrack] = [:]
     /// Screen share tracks received from remote participants, keyed by participant ID.
-    public var remoteScreenTracksByParticipantId: [String: WebRTC.RTCVideoTrack] = [:]
+    public var remoteScreenTracksByParticipantId: [String: RTCVideoTrack] = [:]
     /// Participants whose remote screen-share mapping was cleared during SDP reconcile and
     /// should not be rediscovered from stale WebRTC receivers until SFU readvertises them.
     var suppressedRemoteScreenShareParticipantIds: Set<String> = []
@@ -188,11 +185,11 @@ import FoundationEssentials
 #else
     internal init(
         id: String,
-        peerConnection: WebRTC.RTCPeerConnection,
+        peerConnection: RTCPeerConnection,
         delegateWrapper: RTCPeerConnectionDelegateWrapper,
-        localVideoTrack: WebRTC.RTCVideoTrack? = nil,
-        localAudioTrack: WebRTC.RTCAudioTrack? = nil,
-        remoteVideoTrack: WebRTC.RTCVideoTrack? = nil,
+        localVideoTrack: RTCVideoTrack? = nil,
+        localAudioTrack: RTCAudioTrack? = nil,
+        remoteVideoTrack: RTCVideoTrack? = nil,
         rtcVideoCaptureWrapper: RTCVideoCaptureWrapper? = nil,
         sender: String,
         recipient: String,
@@ -306,11 +303,11 @@ struct RTCPeerConnectionDelegateWrapper: Sendable {
     
 #if os(Android)
     var delegate: AndroidPeerConnectionDelegate?
-#elseif canImport(WebRTC)
+#elseif !os(Android)
     var delegate: ApplePeerConnectionDelegate?
 #endif
     
-#if canImport(WebRTC)
+#if !os(Android)
     init(
         connectionId: String,
         logger: NeedleTailLogger,
@@ -337,7 +334,7 @@ struct RTCPeerConnectionDelegateWrapper: Sendable {
 #endif
 }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 /// Stable metadata for an Apple receiver FrameCryptor binding.
 ///
 /// `RTCFrameCryptor` itself owns the native receiver attachment. We keep this

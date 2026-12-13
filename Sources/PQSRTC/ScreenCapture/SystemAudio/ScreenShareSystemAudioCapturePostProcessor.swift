@@ -13,10 +13,9 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 import Foundation
 import NeedleTailLogger
-import WebRTC
 
 /// Mixes buffered screen-share system audio into the outbound microphone
 /// capture path.
@@ -26,7 +25,7 @@ import WebRTC
 /// WebRTC's capture thread for every 10 ms capture buffer; when the mixer is
 /// inactive or empty it returns without touching the buffer, so normal call
 /// audio is completely unaffected outside of an active system-audio share.
-final class ScreenShareSystemAudioCapturePostProcessor: NSObject, RTCAudioCustomProcessingDelegate, @unchecked Sendable {
+final class ScreenShareSystemAudioCapturePostProcessor: @unchecked Sendable {
 
     let mixer = ScreenShareSystemAudioMixer()
     private let logger = NeedleTailLogger("[ScreenShareSystemAudio]")
@@ -85,14 +84,6 @@ final class ScreenShareSystemAudioCapturePostProcessor: NSObject, RTCAudioCustom
             )
         }
         mixer.configureTarget(sampleRate: sampleRateHz, channelCount: channels)
-    }
-
-    func audioProcessingProcess(audioBuffer: RTCAudioBuffer) {
-        let frames = audioBuffer.frames
-        let channels = audioBuffer.channels
-        processCaptureAudio(frames: frames, channels: channels) { channel in
-            audioBuffer.rawBuffer(forChannel: channel)
-        }
     }
 
     func processCaptureAudio(

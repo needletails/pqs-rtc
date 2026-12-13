@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 @Suite(.serialized)
 struct ApplePeerConnectionDelegateTests {
@@ -15,10 +14,8 @@ struct ApplePeerConnectionDelegateTests {
 
     private func makePeerConnection() throws -> RTCPeerConnection {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
 
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        // Using the package's factory (it calls RTCInitializeSSL())
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -144,16 +141,7 @@ struct ApplePeerConnectionDelegateTests {
 
         let pc = try makePeerConnection()
 
-        let dcConfig = RTCDataChannelConfiguration()
-        dcConfig.isOrdered = true
-        let channel = pc.dataChannel(forLabel: "chat", configuration: dcConfig)
-        #expect(channel != nil)
-
-        guard let channel else {
-            await delegate.shutdown()
-            return
-        }
-
+        let channel = RTCDataChannel(label: "chat")
         delegate.peerConnection(pc, didOpen: channel)
         let event1 = await nextEvent(from: stream)
 

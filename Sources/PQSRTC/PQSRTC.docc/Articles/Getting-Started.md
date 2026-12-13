@@ -140,7 +140,7 @@ Next: <doc:One-to-One-Calls>.
 
 ## Platform notes
 
-- **Apple:** iOS 18+ / macOS 15+, Swift 6.3, WebRTC via the package’s Specs binary.
+- **Apple:** iOS 26+ / macOS 26+, WebRTC via SwiftRTC.
 - **Android:** same Swift sources via Skip; min SDK is the host app’s.
 - **Audio (iOS inbound SFU):** <doc:HostAppCallKitAndSFU> is mandatory before changing answer order.
 

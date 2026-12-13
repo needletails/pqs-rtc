@@ -15,11 +15,8 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if !os(Android)
-import WebRTC
-#endif
 import Foundation
-#if os(iOS)
+#if !os(Android)
 import AVFoundation
 #endif
 import NeedleTailLogger
@@ -85,7 +82,7 @@ extension RTCSession {
             throw AudioError.connectionNotFound(normalizedId)
         }
 #if !os(Android)
-        await setTrackEnabled(WebRTC.RTCAudioTrack.self, isEnabled: isEnabled, with: connection)
+        await setTrackEnabled(RTCAudioTrack.self, isEnabled: isEnabled, with: connection)
 #elseif os(Android)
         self.rtcClient.setAudioEnabled(isEnabled)
 #endif
@@ -112,7 +109,7 @@ extension RTCSession {
         ) else {
             return
         }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         RTCSession.screenShareSystemAudioProcessor.setSuppressMicCapture(suppression)
 #endif
         systemAudioShareMicWasMutedByConnectionId[normalizedId] = suppression
@@ -123,9 +120,9 @@ extension RTCSession {
     /// Creates an audio track with proper error handling and validation
     /// - Returns: The created RTCAudioTrack
     /// - Throws: AudioError if creation fails
-    func createAudioTrack(with connection: RTCConnection) throws -> WebRTC.RTCAudioTrack {
+    func createAudioTrack(with connection: RTCConnection) throws -> RTCAudioTrack {
         logger.log(level: .info, message: "Creating local audio track for connection: \(connection.id)")
-        let audioConstraints = WebRTC.RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let audioSource = RTCSession.factory.audioSource(with: audioConstraints)
         // IMPORTANT (SFU + E2EE):
         // Track IDs must be unique per sender. Using only `connection.id` (room id) causes the SFU
@@ -136,21 +133,6 @@ extension RTCSession {
         let audioTrackId = "audio_\(connection.localParticipantId)_\(connection.id)"
         let audioTrack = RTCSession.factory.audioTrack(with: audioSource, trackId: audioTrackId)
         logger.log(level: .info, message: "Successfully created audio track")
-        return audioTrack
-    }
-#else
-    /// Creates an audio track with Android-specific audio capture
-    /// - Parameter connection: The connection to add the audio track to
-    /// - Returns: Tuple containing the audio track and updated connection
-    /// - Throws: AudioError if creation fails
-    func createAudioTrack(with connection: RTCConnection) async throws -> RTCAudioTrack {
-        logger.log(level: .info, message: "Creating local audio track for connection: \(connection.id)")
-        let audioConstraints = self.rtcClient.createConstraints()
-        logger.log(level: .info, message: "Successfully created audio constraints \(audioConstraints)")
-        let audioSource = self.rtcClient.createAudioSource(audioConstraints)
-        logger.log(level: .info, message: "Successfully created audio source \(audioSource)")
-        let audioTrack = self.rtcClient.createAudioTrack(id: connection.id, audioSource)
-        logger.log(level: .info, message: "Successfully created audio track \(audioTrack)")
         return audioTrack
     }
 #endif
@@ -468,7 +450,6 @@ extension RTCSession {
 }
 
 #if os(iOS)
-extension RTCAudioSession: @retroactive @unchecked Sendable {}
 extension RTCSession: RTCAudioDelegate {}
 
 /// Audio-session control hooks used by the SDK on iOS.

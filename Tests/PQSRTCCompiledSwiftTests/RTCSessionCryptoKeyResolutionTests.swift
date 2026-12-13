@@ -149,27 +149,11 @@ struct RTCSessionCryptoKeyResolutionTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let androidClientSource = try String(
-            contentsOf: packageRoot.appendingPathComponent("Sources/PQSRTC/Android/AndroidRTCClient.swift"),
-            encoding: .utf8
-        )
         let peerNotificationSource = try String(
             contentsOf: packageRoot.appendingPathComponent("Sources/PQSRTC/RTCSession+PeerNotificationsHandler.swift"),
             encoding: .utf8
         )
 
-        #expect(
-            !androidClientSource.contains("getRemoteVideoTrackByIdOrMid"),
-            "The optional trackId/mid Android helper regressed to a crash-prone JNI bridge."
-        )
-        #expect(
-            androidClientSource.contains("public func getRemoteVideoTrackByMid(peerConnection: RTCPeerConnection, mid: String) -> RTCVideoTrack?"),
-            "Android group camera recovery should use a non-optional MID-specific helper."
-        )
-        #expect(
-            !androidClientSource.contains("candidate.name == \"getMid\""),
-            "MID fallback should use the typed Kotlin property rather than reflective method lookup."
-        )
         #expect(
             peerNotificationSource.contains("rtcClient.getRemoteVideoTrackById(")
                 && peerNotificationSource.contains("rtcClient.getRemoteVideoTrackByMid("),
@@ -637,7 +621,7 @@ struct RTCSessionCryptoKeyResolutionTests {
             receiveKeyReady: false) == false)
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     @Test("receiver cryptor reuse requires stable track and receiver identity")
     func receiverCryptorReuseRequiresStableTrackAndReceiverIdentity() {
         #expect(RTCSession.shouldReuseReceiverFrameCryptorBinding(

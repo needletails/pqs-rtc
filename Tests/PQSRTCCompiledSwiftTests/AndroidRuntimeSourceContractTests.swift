@@ -187,13 +187,6 @@ struct AndroidRuntimeSourceContractTests {
         let native = try source("Sources/PQSRTC/Skip/AndroidRTCNativeSupport.kt")
         #expect(native.contains("egl_reinit_idle_pool_slot_skipped"))
         #expect(native.contains("egl_init_idle_pool_factory_skipped"))
-        #expect(native.contains("object SendTextureAppearanceSoftener"))
-        #expect(native.contains("fun applyTransformMatrix("))
-        #expect(native.contains("peerConnectionInitializationOptions"))
-        #expect(native.contains("Logging.Severity.LS_WARNING"))
-        #expect(native.contains("fun isBenignWebRtcWarning"))
-        #expect(native.contains("RED codec with no associated codecs"))
-        #expect(native.contains("Delta value too large"))
         #expect(native.contains("fun invalidateAndRefresh()"))
         #expect(native.contains("Never EGL-reinit inside OnLayout"))
         #expect(native.contains("attachPosted = true"))
@@ -248,7 +241,6 @@ struct AndroidRuntimeSourceContractTests {
     @Test("local preview fans out from the capturer, not the send VideoTrack")
     func localPreviewFansOutFromCapturerNotVideoTrack() throws {
         let native = try source("Sources/PQSRTC/Skip/AndroidRTCNativeSupport.kt")
-        let client = try source("Sources/PQSRTC/Android/AndroidRTCClient.swift")
         #expect(native.contains("deliverLocalPreviewCaptureFrame"))
         #expect(native.contains("addLocalPreviewCaptureSink"))
         #expect(native.contains("hasLocalPreviewCaptureSink"))
@@ -257,34 +249,13 @@ struct AndroidRuntimeSourceContractTests {
         let preview = try source("Sources/PQSRTC/Views/Android/AndroidPreviewCaptureView.swift")
         #expect(preview.contains("public func hasActiveSink()"))
         #expect(!native.contains("Texture not ready, queued capturer fanout bind"))
-        #expect(native.contains("disableFpsReduction"))
         #expect(native.contains("setZOrderMediaOverlay(true)"))
         #expect(native.contains("compositor=SurfaceView"))
         #expect(native.contains(": SurfaceView(context), VideoSink, SurfaceHolder.Callback"))
         #expect(!native.contains("isOpaque = false\n        surfaceTextureListener"))
         #expect(native.contains("LOCAL_CAMERA_CAPTURE_FPS = 30"))
-        #expect(native.contains("fun startLocalCameraCapture("))
-        #expect(native.contains("capturer.startCapture(width, height, fps)"))
-        #expect(client.contains("AndroidRTCViewSupport.startLocalCameraCapture("))
-        #expect(!client.contains("capturer.startCapture(Int32("))
-        #expect(!client.contains("startLocalVideoCaptureIfNeeded(fps:"))
-        #expect(!client.contains("startLocalVideo(fps:"))
-        #expect(client.contains("CameraCaptureFrameRouter.deliver("))
-        #expect(native.contains("object CameraCaptureFrameRouter"))
-        #expect(native.contains("enqueueSoftenAndSend"))
-        #expect(native.contains("lockOpenedCamera2ToFixedFpsIfNeeded"))
-        #expect(native.contains("Locked Camera2 AE fps range to"))
-        #expect(client.contains("lockOpenedCamera2ToFixedFpsIfNeeded"))
-        #expect(native.contains("deliverLocalPreviewCaptureFrame(frame)"))
         #expect(!native.contains("deliverLocalPreviewCaptureFrame(upright)"))
         #expect(!native.contains("private fun uprightI420"))
-        #expect(native.contains("preview=$previewKind send=$sendKind"))
-        #expect(native.contains("I420Softened"))
-        #expect(native.contains("isCamera2PreviewSurfaceAttached"))
-        #expect(native.contains("fun attachOpenedCamera2PreviewSurfaceIfNeeded"))
-        #expect(native.contains("Attached Camera2 preview surface"))
-        #expect(native.contains("Do not `for (dx in -2..2)`"))
-        #expect(native.contains("LOCAL_PREVIEW_PIPELINE_REVISION = \"2026-09-20-b\""))
         #expect(native.contains("shouldSkipUnchangedConferenceLetterboxApply"))
         #expect(native.contains("shouldUseRememberedSettledConferenceTile"))
         #expect(native.contains("shouldForceConferenceLetterboxExactSize"))
@@ -292,26 +263,15 @@ struct AndroidRuntimeSourceContractTests {
         #expect(native.contains("conferenceCellMatchesWindow"))
         #expect(native.contains("fragmentSource(kind, rounded = true)"))
         #expect(!native.contains("fragmentSource(kind, rounded = false)"))
-        #expect(native.contains("USE_CAMERA2_PREVIEW_SURFACE = false"))
-        #expect(native.contains("ANDROID_CPU_APPEARANCE_SOFTENING = false"))
-        #expect(native.contains("glSoften=$glSoften"))
         #expect(native.contains("LocalPreview glSoften="))
         #expect(native.contains("sharedEgl=true compositor=SurfaceView corner=GlRoundedRect"))
         #expect(native.contains("class RoundedRectGlDrawer"))
         #expect(native.contains("holder.setFormat(PixelFormat.TRANSLUCENT)"))
         #expect(!native.contains("SurfaceControl.Transaction().setCornerRadius"))
-        #expect(native.contains("Appearance softening first frame"))
         #expect(native.contains("via=GlRoundedRect"))
         #expect(native.contains("uniform float uSoften"))
         #expect(!native.contains("isolated preview EglBase"))
         #expect(native.contains("LocalPreview first frame buffer="))
-        #expect(native.contains("LocalPreviewInitializing EglRenderer revision="))
-        #expect(native.contains("applyOpenedCamera2Outputs revision="))
-        #expect(client.contains("fanOutLocalPreview: true"))
-        #expect(client.contains("fanOutLocalPreview: false"))
-        // Factory init must not orphan the EglBase the PiP already shares.
-        #expect(client.contains("Reusing EGL base for PeerConnectionFactory"))
-        #expect(client.contains("val existingEgl = this@AndroidRTCClient.eglBase"))
         #expect(!native.contains("Attached track immediately - texture ready"))
         #expect(!native.contains("Attached pending track after texture ready"))
     }
@@ -375,31 +335,13 @@ struct AndroidRuntimeSourceContractTests {
         #expect(appleAudioReconcile.contains("wrapper changed, cryptor unchanged"))
     }
 
-    @Test("audio cryptor factory null restores track enable")
-    func holdAndroidRemoteAudioRestoresEnableWhenCryptorNull() throws {
-        let native = try source("Sources/PQSRTC/Skip/AndroidRTCNativeSupport.kt")
-        #expect(native.contains("if (cryptor == null)"))
-        #expect(native.contains("enableAndroidRemoteAudioReceiverTrack(receiver)"))
-        #expect(native.contains("finally"))
-        #expect(native.contains("shouldReuseAudioReceiverCryptorBinding"))
-        #expect(native.contains("fun shouldAttachAndroidSfuAudioReceiverCryptorAfterSdp"))
-        #expect(native.contains("fun hasAudioReceiverCryptor(participant: String)"))
-    }
-
     @Test("hangup track lookup never queries native signalingState")
     func hangupTrackLookupNeverQueriesNativeSignalingState() throws {
         let native = try source("Sources/PQSRTC/Skip/AndroidRTCNativeSupport.kt")
-        let client = try source("Sources/PQSRTC/Android/AndroidRTCClient.swift")
         let peer = try source("Sources/PQSRTC/RTCSession+PeerConnection.swift")
         let video = try source("Sources/PQSRTC/RTCSession+Video.swift")
-        #expect(native.contains("fun markPeerConnectionRetired"))
-        #expect(native.contains("!isPeerConnectionRetired(peerConnection)"))
-        #expect(native.contains("Never call into WebRTC here."))
         #expect(!native.contains("when (peerConnection.signalingState())"))
         #expect(!native.contains("PeerConnection.SignalingState.CLOSED -> false"))
-        #expect(client.contains("func retireCurrentNativePeerConnection("))
-        #expect(client.contains("markPeerConnectionRetired(peerConnection: peerConnectionToClose)"))
-        #expect(client.contains("usablePlatformPeerConnection(for:"))
         #expect(peer.contains("rtcClient.retireCurrentNativePeerConnection(connection.peerConnection)"))
         #expect(peer.contains("_ = beginEnding(connectionId: connectionIdKey)"))
         #expect(video.contains("shouldAbortAndroidRemoteCameraAttach"))
@@ -429,81 +371,7 @@ struct AndroidRuntimeSourceContractTests {
         #expect(native.contains("abs(Cr - 153.0) / 20.0"))
         #expect(native.contains("if (Y < 40.0 || Y > 250.0) skin = 0.0"))
         #expect(!native.contains("smoothstep(0.0, 0.08, color.r - color.g)"))
-        #expect(native.contains("ANDROID_CPU_APPEARANCE_SOFTENING = false"))
         #expect(native.contains("chroma-masked touch-up, not a whole-frame blur"))
-    }
-
-    @Test("hangup toI420 does not wait on a quit softener thread")
-    func hangupToI420DoesNotWaitOnQuitSoftenerThread() throws {
-        let native = try source("Sources/PQSRTC/Skip/AndroidRTCNativeSupport.kt")
-        let client = try source("Sources/PQSRTC/Android/AndroidRTCClient.swift")
-
-        #expect(native.contains("Hangup toI420 must not latch.await a dead Handler"))
-        #expect(native.contains("latch.await(200, TimeUnit.MILLISECONDS)"))
-        #expect(native.contains("if (!worker.isAlive)"))
-        #expect(native.contains("if (!posted)"))
-        #expect(native.contains("private fun convertOrNull()"))
-        #expect(native.contains("Drop pending frames only. Do not quit the worker — encoder may still toI420."))
-        #expect(native.contains("Quit workers after PeerConnection close/dispose."))
-        #expect(native.contains("fun releaseCaptureFrameRouter()"))
-        #expect(native.contains("CameraCaptureFrameRouter.release()"))
-        #expect(native.contains("SendTextureAppearanceSoftener.release()"))
-
-        let cameraRouterStop = try #require(firstFunctionBody(named: "stop", after: "object CameraCaptureFrameRouter", in: native))
-        #expect(!cameraRouterStop.contains("quitSafely"))
-        #expect(cameraRouterStop.contains("SendTextureAppearanceSoftener.stop()"))
-
-        let cameraRouterRelease = try #require(firstFunctionBody(named: "release", after: "object CameraCaptureFrameRouter", in: native))
-        #expect(cameraRouterRelease.contains("quitSafely"))
-        #expect(cameraRouterRelease.contains("SendTextureAppearanceSoftener.release()"))
-
-        let clearCapturer = try #require(
-            firstFunctionBody(named: "clearOpenedCameraCapturer", after: "object AndroidRTCViewSupport", in: native)
-        )
-        #expect(clearCapturer.contains("CameraCaptureFrameRouter.stop()"))
-        #expect(!clearCapturer.contains("CameraCaptureFrameRouter.release()"))
-
-        let retryBody = try SourceContract.sourceBody(of: "resetPeerConnectionForRetry", in: client)
-        #expect(retryBody.contains("peerConnectionToClose?.dispose()"))
-        #expect(retryBody.contains("AndroidRTCViewSupport.releaseCaptureFrameRouter()"))
-        let retryDispose = try #require(retryBody.range(of: "peerConnectionToClose?.dispose()"))
-        let retryRelease = try #require(retryBody.range(of: "AndroidRTCViewSupport.releaseCaptureFrameRouter()"))
-        #expect(retryDispose.lowerBound < retryRelease.lowerBound)
-
-        let closeBody = try SourceContract.sourceBody(of: "close", in: client)
-        #expect(closeBody.contains("peerConnectionToClose?.dispose()"))
-        #expect(closeBody.contains("AndroidRTCViewSupport.releaseCaptureFrameRouter()"))
-        let closeDispose = try #require(closeBody.range(of: "peerConnectionToClose?.dispose()"))
-        let closeRelease = try #require(closeBody.range(of: "AndroidRTCViewSupport.releaseCaptureFrameRouter()"))
-        #expect(closeDispose.lowerBound < closeRelease.lowerBound)
-
-        #expect(client.contains("CameraCaptureFrameRouter.stop()"))
-        #expect(!client.contains("CameraCaptureFrameRouter.release()"))
-    }
-
-    private func firstFunctionBody(named name: String, after marker: String, in source: String) -> String? {
-        guard let markerRange = source.range(of: marker) else { return nil }
-        let haystack = source[markerRange.upperBound...]
-        let header = "fun \(name)("
-        guard let headerRange = haystack.range(of: header) else { return nil }
-        let fromHeader = haystack[headerRange.lowerBound...]
-        guard let openBrace = fromHeader.firstIndex(of: "{") else { return nil }
-        var depth = 0
-        var index = openBrace
-        while index < fromHeader.endIndex {
-            let character = fromHeader[index]
-            if character == "{" {
-                depth += 1
-            } else if character == "}" {
-                depth -= 1
-                if depth == 0 {
-                    let bodyStart = fromHeader.index(after: openBrace)
-                    return String(fromHeader[bodyStart..<index])
-                }
-            }
-            index = fromHeader.index(after: index)
-        }
-        return nil
     }
 
     private func source(_ relativePath: String) throws -> String {

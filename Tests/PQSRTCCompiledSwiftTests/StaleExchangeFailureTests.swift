@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// An offer/answer/remote-description attempt for a call that was hung up can fail late, after a
 /// redial made a new call live (createOffer waits up to 30 s for its connection, createAnswer
@@ -42,7 +41,6 @@ struct StaleExchangeFailureTests {
 
     private func makeConnection(call: Call) async throws -> RTCConnection {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
@@ -104,7 +102,7 @@ struct StaleExchangeFailureTests {
         #expect(await session.callState.currentState == liveState(callB))
 
         await #expect(throws: (any Error).self) {
-            try await session.setRemote(sdp: WebRTC.RTCSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callA)
+            try await session.setRemote(sdp: RTCSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callA)
         }
         #expect(await session.callState.currentState == liveState(callB),
                 "stale setRemote for call A failed the live call B")
@@ -112,7 +110,7 @@ struct StaleExchangeFailureTests {
 
         // A failure of the live call itself still fails and tears it down.
         await #expect(throws: (any Error).self) {
-            try await session.setRemote(sdp: WebRTC.RTCSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callB)
+            try await session.setRemote(sdp: RTCSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callB)
         }
         #expect(await session.isConnectionFinishingOrEnded(callB.sharedCommunicationId),
                 "setRemote failure for the live call B did not end it")

@@ -98,7 +98,7 @@ extension RTCSession {
         let normalizedId = normalizedFallbackConnectionId(for: connectionId)
         clearFallbackState(connectionId: normalizedId)
         resetTeardownIdempotency(forConnectionId: connectionId)
-#if canImport(WebRTC)
+#if !os(Android)
         stopInboundVideoFlowProbe(connectionId: normalizedId)
         stopOutboundVideoFlowProbe(connectionId: normalizedId)
 #endif
@@ -242,7 +242,7 @@ extension RTCSession {
         guard let liveConnection = await connectionManager.findConnection(with: key) else {
             return false
         }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         let iceState = liveConnection.peerConnection.iceConnectionState
         let pcState = liveConnection.peerConnection.connectionState
         return iceState == .connected || iceState == .completed || pcState == .connected
@@ -298,7 +298,7 @@ extension RTCSession {
         }
 
         if var connection = await connectionManager.findConnection(with: connectionId) {
-#if canImport(WebRTC)
+#if !os(Android)
             stopOutboundRtpStatsLogging(connectionId: connectionId)
             stopOutboundVideoFlowProbe(connectionId: connectionId)
             stopAdaptiveVideoSend(connectionId: connectionId)
@@ -435,7 +435,7 @@ extension RTCSession {
 
     /// Attempts an ICE-restart SFU renegotiation when transport collapses during screen-share churn.
     func attemptIceRestartRenegotiationIfNeeded(connectionId: String, reason: String) async {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         let normalizedId = normalizedFallbackConnectionId(for: connectionId)
         guard !normalizedId.isEmpty else { return }
         guard await isConnectionStillActiveForRecovery(normalizedId) else { return }

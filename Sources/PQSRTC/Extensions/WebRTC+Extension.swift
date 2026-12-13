@@ -15,9 +15,6 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if !os(Android)
-@preconcurrency import WebRTC
-#endif
 
 /* SKIP @bridge */
 /// A cross-platform wrapper around WebRTC's ICE connection state.
@@ -27,7 +24,6 @@
 public struct SPTIceConnectionState: Sendable, CustomStringConvertible {
 
     
-#if !os(Android)
     /// The underlying WebRTC state value (Apple platforms only).
     public let _state: RTCIceConnectionState
     
@@ -60,10 +56,6 @@ public struct SPTIceConnectionState: Sendable, CustomStringConvertible {
         }
     }
     
-#else
-    /// A stable string representation of the ICE connection state (Skip/Android builds).
-    public var description: String = ""
-#endif
     
     enum State {
         case new
@@ -77,7 +69,6 @@ public struct SPTIceConnectionState: Sendable, CustomStringConvertible {
     }
     
     var state: State {
-#if !os(Android)
         switch _state {
         case .new:
             return .new
@@ -98,28 +89,6 @@ public struct SPTIceConnectionState: Sendable, CustomStringConvertible {
         @unknown default:
             return .new
         }
-#else
-        switch description {
-        case "new":
-            return .new
-        case "checking":
-            return .checking
-        case "connected":
-            return .connected
-        case "completed":
-            return .completed
-        case "failed":
-            return .failed
-        case "disconnected":
-            return .disconnected
-        case "closed":
-            return .closed
-        case "count":
-            return .count
-        default:
-            return .new
-        }
-#endif
     }
     
 }
@@ -132,7 +101,6 @@ public struct SPTIceConnectionState: Sendable, CustomStringConvertible {
 public struct SPTSignalingState: Sendable, CustomStringConvertible {
 
     
-#if !os(Android)
     /// The underlying WebRTC state value (Apple platforms only).
     public let _state: RTCSignalingState
     
@@ -160,10 +128,6 @@ public struct SPTSignalingState: Sendable, CustomStringConvertible {
             return "unknown"
         }
     }
-#else
-    /// A stable string representation of the signaling state (Skip/Android builds).
-    public var description: String = ""
-#endif
     
     enum State {
         case stable
@@ -175,7 +139,6 @@ public struct SPTSignalingState: Sendable, CustomStringConvertible {
     }
     
     var state: State {
-#if !os(Android)
         switch _state {
         case .stable:
             return .stable
@@ -192,24 +155,6 @@ public struct SPTSignalingState: Sendable, CustomStringConvertible {
         @unknown default:
             return .stable
         }
-#else
-        switch description {
-        case "stable":
-            return .stable
-        case "haveLocalOffer":
-            return .haveLocalOffer
-        case "haveLocalPrAnswer":
-            return .haveLocalPrAnswer
-        case "haveRemoteOffer":
-            return .haveRemoteOffer
-        case "haveRemotePrAnswer":
-            return .haveRemotePrAnswer
-        case "closed":
-            return .closed
-        default:
-            return .stable
-        }
-#endif
     }
 }
 
@@ -221,7 +166,6 @@ public struct SPTSignalingState: Sendable, CustomStringConvertible {
 public struct SPTIceGatheringState: Sendable, CustomStringConvertible {
 
     
-#if !os(Android)
     /// The underlying WebRTC state value (Apple platforms only).
     public let _state: RTCIceGatheringState
     
@@ -243,10 +187,6 @@ public struct SPTIceGatheringState: Sendable, CustomStringConvertible {
             return "unknown"
         }
     }
-#else
-    /// A stable string representation of the ICE gathering state (Skip/Android builds).
-    public var description: String = ""
-#endif
     
     enum State {
         case new
@@ -255,7 +195,6 @@ public struct SPTIceGatheringState: Sendable, CustomStringConvertible {
     }
     
     var state: State {
-#if !os(Android)
         switch _state {
         case .new:
             return .new
@@ -266,18 +205,6 @@ public struct SPTIceGatheringState: Sendable, CustomStringConvertible {
         @unknown default:
             return .new
         }
-#else
-        switch description {
-        case "new":
-            return .new
-        case "gathering":
-            return .gathering
-        case "complete":
-            return .complete
-        default:
-            return .new
-        }
-#endif
     }
 }
 
@@ -289,7 +216,6 @@ public struct SPTIceGatheringState: Sendable, CustomStringConvertible {
 public struct SPTDataChannelState: Sendable, CustomStringConvertible {
 
     
-#if !os(Android)
     /// The underlying WebRTC state value (Apple platforms only).
     public let _state: RTCDataChannelState
     
@@ -313,10 +239,6 @@ public struct SPTDataChannelState: Sendable, CustomStringConvertible {
             return "unknown"
         }
     }
-#else
-    /// A stable string representation of the data channel state (Skip/Android builds).
-    public var description: String = ""
-#endif
     
     enum State {
         case connecting
@@ -326,7 +248,6 @@ public struct SPTDataChannelState: Sendable, CustomStringConvertible {
     }
     
     var state: State {
-#if !os(Android)
         switch _state {
         case .connecting:
             return .connecting
@@ -339,20 +260,6 @@ public struct SPTDataChannelState: Sendable, CustomStringConvertible {
         @unknown default:
             return .connecting
         }
-#else
-        switch description {
-        case "connecting":
-            return .connecting
-        case "open":
-            return .open
-        case "closing":
-            return .closing
-        case "closed":
-            return .closed
-        default:
-            return .connecting
-        }
-#endif
     }
 }
 
@@ -364,7 +271,6 @@ public struct SPTDataChannelState: Sendable, CustomStringConvertible {
 public struct SPTPeerConnectionState: Sendable, CustomStringConvertible {
 
     
-#if !os(Android)
     /// The underlying WebRTC state value (Apple platforms only).
     public let _state: RTCPeerConnectionState
     
@@ -392,10 +298,6 @@ public struct SPTPeerConnectionState: Sendable, CustomStringConvertible {
             return "unknown"
         }
     }
-#else
-    /// A stable string representation of the peer-connection state (Skip/Android builds).
-    public var description: String = ""
-#endif
     
     enum State {
         case new
@@ -407,7 +309,6 @@ public struct SPTPeerConnectionState: Sendable, CustomStringConvertible {
     }
     
     var state: State {
-#if !os(Android)
         switch _state {
         case .new:
             return .new
@@ -424,23 +325,5 @@ public struct SPTPeerConnectionState: Sendable, CustomStringConvertible {
         @unknown default:
             return .new
         }
-#else
-        switch description {
-        case "new":
-            return .new
-        case "connecting":
-            return .connecting
-        case "connected":
-            return .connected
-        case "disconnected":
-            return .disconnected
-        case "failed":
-            return .failed
-        case "closed":
-            return .closed
-        default:
-            return .new
-        }
-#endif
     }
 }

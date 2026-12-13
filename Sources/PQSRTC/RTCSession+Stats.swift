@@ -64,8 +64,7 @@ extension RTCSession {
     }
 }
 
-#if canImport(WebRTC)
-import WebRTC
+#if !os(Android)
 
 extension RTCSession {
     struct InboundVideoFlowCheck: Sendable {
@@ -534,7 +533,7 @@ extension RTCSession {
         // Never re-enable audio when the user/session mute flag is already muted.
         let userAudioEgressDisabled: Bool
         if let connection = await connectionManager.findConnection(with: connectionId) {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
             userAudioEgressDisabled = isLocalAudioEgressDisabled(on: connection)
 #else
             userAudioEgressDisabled = connection.localAudioTrack?.isEnabled == false
@@ -1563,6 +1562,5 @@ extension RTCSession {
     }
 }
 
-extension RTCStatisticsReport: @retroactive @unchecked Sendable {}
 
 #endif

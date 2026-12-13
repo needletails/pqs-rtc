@@ -13,32 +13,6 @@ import Testing
 /// (transpiled to Kotlin), so this pins the source shape.
 @Suite(.serialized)
 struct AndroidFrameKeyProviderLifetimeTests {
-    @Test("hangup reset leaves a fresh key provider for the next call")
-    func hangupResetLeavesFreshKeyProvider() throws {
-        let client = try source("Sources/PQSRTC/Android/AndroidRTCClient.swift")
-        let reset = try SourceContract.sourceBody(of: "resetFrameKeyProviderForHangup", in: client)
-
-        // The old key ring is still dropped...
-        #expect(reset.contains("frameCryptorSupport.clearKeyProvider()"))
-        // ...and replaced with an empty provider of the same mode and salt. ensureKeyProvider
-        // takes `lock`, so the replacement must run after the reset has released it.
-        let recreate = try #require(
-            reset.range(of: "ensureKeyProvider(sharedKeyMode:"),
-            "hangup reset leaves the next call with no key provider"
-        )
-        let lastUnlock = try #require(reset.range(of: "lock.unlock()", options: .backwards))
-        #expect(lastUnlock.lowerBound < recreate.lowerBound)
-        #expect(!reset.contains("defer { lock.unlock() }"))
-        #expect(reset.contains("keyProviderIsSharedKeyMode"))
-        #expect(reset.contains("keyProviderRatchetSalt"))
-
-        // Both creation paths record the salt the replacement needs.
-        for name in ["ensureSharedKeyProvider(ratchetSalt:", "ensureKeyProvider(sharedKeyMode:"] {
-            let body = try SourceContract.sourceBody(of: name, in: client)
-            #expect(body.contains("this@AndroidRTCClient.keyProviderRatchetSalt = ratchetSalt"), "\(name) does not record its salt")
-        }
-    }
-
     @Test("the session creates the key provider at init, before its first call adds senders")
     func sessionCreatesKeyProviderAtInit() throws {
         let session = try source("Sources/PQSRTC/RTCSession.swift")

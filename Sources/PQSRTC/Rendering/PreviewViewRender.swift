@@ -16,10 +16,9 @@
 //
 
 #if os(iOS) || os(macOS)
+@preconcurrency import Metal
 import Foundation
-import NeedleTailMediaKit
 import NeedleTailLogger
-import WebRTC
 @preconcurrency import AVKit
 @preconcurrency import CoreImage
 
@@ -856,12 +855,12 @@ actor PreviewViewRender: RendererDelegate {
                         message: "Local preview Metal conversion srcFormat=\(srcFormat) planes=\(srcPlanes) srcSize=\(capturePixelBuffer.width)x\(capturePixelBuffer.height) renderBounds=\(renderBounds) scaleMode=\(scaleMode) scaleX=\(scaleInfo.scaleX) scaleY=\(scaleInfo.scaleY)"
                     )
                 }
-                let info = try await metalProcessor.createMetalImage(
+                let texture = try await metalProcessor.createMetalImage(
                     fromPixelBuffer: capturePixelBuffer,
                     parentBounds: renderBounds,
                     scaleInfo: scaleInfo,
                     aspectRatio: aspectRatio)
-                try await delegate?.passTexture(texture: info.texture)
+                try await delegate?.passTexture(texture: texture)
             }
         }
     }

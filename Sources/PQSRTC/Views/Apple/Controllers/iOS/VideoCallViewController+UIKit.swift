@@ -16,9 +16,7 @@
 //
 
 #if os(iOS)
-@preconcurrency import WebRTC
 import AVFoundation
-import NeedleTailMediaKit
 import NTKLoop
 import UIKit
 import NeedleTailLogger

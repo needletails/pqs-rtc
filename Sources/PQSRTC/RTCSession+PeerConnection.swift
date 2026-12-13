@@ -20,14 +20,11 @@ import DoubleRatchetKit
 #if os(iOS)
 import AVFoundation
 #endif
-#if canImport(WebRTC)
-import WebRTC
-#endif
 
 extension RTCSession {
 
     // MARK: - SFU (group call) video sender limits
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     /// Applies conservative send limits for SFU/group calls.
     ///
     /// Rationale: `swift-sfu` does not transcode, and offers show no simulcast layers.
@@ -105,7 +102,7 @@ extension RTCSession {
         rtcClient.setAudioEnabled(false)
         rtcClient.stopLocalVideo()
         rtcClient.stopScreenCapture()
-        rtcClient.releaseAllSurfaceRenderers()
+        androidMedia.releaseAllSurfaceRenderers()
 #endif
 
         logger.log(level: .info, message: "Released local media resources for ending call: \(call?.sharedCommunicationId ?? "<none>")")
@@ -155,12 +152,12 @@ extension RTCSession {
         }
         await connectionManager.updateConnection(id: connectionId, with: connection)
         rtcClient.retireCurrentNativePeerConnection(connection.peerConnection)
-#elseif canImport(WebRTC)
+#elseif !os(Android)
         if connection.localAudioTrack != nil {
-            await setTrackEnabled(WebRTC.RTCAudioTrack.self, isEnabled: false, with: connection)
+            await setTrackEnabled(RTCAudioTrack.self, isEnabled: false, with: connection)
         }
         if connection.localVideoTrack != nil {
-            await setTrackEnabled(WebRTC.RTCVideoTrack.self, isEnabled: false, with: connection)
+            await setTrackEnabled(RTCVideoTrack.self, isEnabled: false, with: connection)
         }
 
         // Capture injection was unbound by the caller and tracks are disabled above; let
@@ -260,76 +257,34 @@ extension RTCSession {
             policyOverride: selectedIcePolicy)
         
         var connection: RTCConnection?
-#if os(Android)
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
-            connectionId: call.sharedCommunicationId,
-            logger: logger,
-            continuation: peerConnectionNotificationsContinuation)
-        rtcClient.setEventDelegate(delegateWrapper.delegate)
-        delegateWrapper.delegate?.setRTCClient(rtcClient)
-        
-        // Create media constraints similar to iOS configuration
-        let constraints = rtcClient.createConstraints(
-            optional: [
-                "DtlsSrtpKeyAgreement": "true",
-                "googDscp": "true"
-            ]
-        )
-        do {
-            logger.log(level: .info, message: "Creating peer connection with id: \(call.sharedCommunicationId), hasVideo: \(call.supportsVideo)")
-            // Initialize the factory with ICE servers (now properly configured)
-            let peerConnection = try self.rtcClient.initializeFactory(
-                iceServers: self.iceServers,
-                username: self.username,
-                password: self.password,
-                iceTransportPolicy: selectedIcePolicy)
-            logger.log(level: .info, message: "Successfully initialized factory for connection: \(call.sharedCommunicationId)")
-            
-            connection = RTCConnection(
-                id: call.sharedCommunicationId,
-                peerConnection: RTCPeerConnection(peerConnection),
-                delegateWrapper: delegateWrapper,
-                sender: sender,
-                recipient: recipient,
-                localKeys: localKeys,
-                symmetricKey: symmetricKey,
-                sessionIdentity: sessionIdentity,
-                call: call)
-            
-            logger.log(level: .info, message: "Successfully created RTCConnection: \(call.sharedCommunicationId)")
-        } catch {
-            logger.log(level: .error, message: "There was an error creating the peer connection: \(error)")
-            throw error  // Re-throw to prevent continuing with nil connection
-        }
-        logger.log(level: .info, message: "Connection created: \(String(describing: connection))")
-#elseif canImport(WebRTC)
-        let config = WebRTC.RTCConfiguration()
+        let config = RTCConfiguration()
         let iceServers = [
-            WebRTC.RTCIceServer(
+            RTCIceServer(
                 urlStrings: self.iceServers,
                 username: self.username,
                 credential: self.password)
         ]
         config.iceTransportPolicy = selectedIcePolicy == .relay ? .relay : .all
         config.iceServers = iceServers
-        // Unified plan is more superior than planB
-        config.sdpSemantics = .unifiedPlan
         config.enableDscp = true
-        // gatherContinually will let WebRTC to listen to any network changes and send any new candidates to the other client
-        config.continualGatheringPolicy = .gatherContinually
-        
-        // Define media constraints. DtlsSrtpKeyAgreement is required to be true to be able to connect with web browsers.
-        let constraints = WebRTC.RTCMediaConstraints(mandatoryConstraints: nil,
-                                                     optionalConstraints: [
-                                                        "DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue,
-                                                        "googDscp" : kRTCMediaConstraintsValueTrue])
+        config.requiresFrameEncryption = enableEncryption
         
         let delegateWrapper = RTCPeerConnectionDelegateWrapper(
             connectionId: call.sharedCommunicationId,
             logger: self.logger,
             continuation: peerConnectionNotificationsContinuation)
         
-        // Apple Platform WebRTC peer connection creation
+#if os(Android)
+        // The last call's connection may still be there: the client closes it.
+        delegateWrapper.delegate?.setRTCClient(rtcClient)
+        let createdPeerConnection = try rtcClient.makeConnection(with: config, delegate: delegateWrapper.delegate)
+#else
+        // Define media constraints. DtlsSrtpKeyAgreement is required to be true to be able to connect with web browsers.
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil,
+                                                     optionalConstraints: [
+                                                        "DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue,
+                                                        "googDscp" : kRTCMediaConstraintsValueTrue])
+
         guard let createdPeerConnection = RTCSession.factory.peerConnection(
             with: config,
             constraints: constraints,
@@ -340,6 +295,7 @@ extension RTCSession {
         }
         
         createdPeerConnection.delegate = delegateWrapper.delegate
+#endif
         
         connection = RTCConnection(
             id: call.sharedCommunicationId,
@@ -351,7 +307,6 @@ extension RTCSession {
             symmetricKey: symmetricKey,
             sessionIdentity: sessionIdentity,
             call: call)
-#endif
         
 #if os(iOS)
         if self.shouldSkipPrePeerConnectionConfigureAudioSession {
@@ -562,14 +517,14 @@ extension RTCSession {
 #if os(iOS) || os(macOS)
         localPreviewCaptureRenderersByConnectionId.removeAll()
 #endif
-#if canImport(WebRTC)
+#if !os(Android)
         pendingAppleDeferredReceiveFrameKeyContextByNormalizedConnectionId.removeAll()
 #endif
 #if os(Android)
         pendingLocalVideoRenderersByConnectionId.removeAll()
 #endif
 
-#if canImport(WebRTC)
+#if !os(Android)
         // Stop outbound RTP stats loops (diagnostic only).
         for (_, task) in outboundRtpStatsTasksByConnectionId {
             task.cancel()
@@ -662,10 +617,7 @@ extension RTCSession {
             }
             return updated
 #elseif os(Android)
-            // Create audio track
-            let audioTrack = try await self.createAudioTrack(with: connection)
-            // Use NeedleTailRTC's prepareAudioSendRecv method to handle audio track addition
-            try await self.rtcClient.prepareAudioSendRecv(id: connection.id)
+            try self.rtcClient.prepareAudioSendRecv(id: connection.id)
             // Mirror Apple: attach sender FrameCryptors as soon as track is added (E2EE).
             if enableEncryption && rtcClient.isFrameKeyProviderReady() {
                 try await createEncryptedFrame(connection: connection)
@@ -705,7 +657,7 @@ extension RTCSession {
             // Add video track to peer connection and capture the returned sender
             let maybeVideoSender = updatedConnection.peerConnection.add(videoTrack.track, streamIds: [id])
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
             // Apply SFU/group-call sender caps and codec preferences immediately.
             // This prevents iOS from overshooting uplink defaults before negotiation settles.
             if updatedConnection.id.isGroupCall, let videoSender = maybeVideoSender {
@@ -952,7 +904,7 @@ extension RTCSession {
                 resolvedWireId: callForTeardown.channelWireId) {
                 sfuRoomSignalingPropsByConnectionId.removeValue(forKey: key)
             }
-#if canImport(WebRTC)
+#if !os(Android)
             stopInboundVideoFlowProbe(connectionId: connectionId)
             stopOutboundVideoFlowProbe(connectionId: connectionId)
 #endif
@@ -980,7 +932,7 @@ extension RTCSession {
         // Clean up video and crypto resources before closing connection
         if let connectionId,
            var connection = await connectionManager.findConnection(with: connectionId) {
-#if canImport(WebRTC)
+#if !os(Android)
             // Stop adaptive video sender control for this connection.
             stopAdaptiveVideoSend(connectionId: connectionId)
 
@@ -1151,7 +1103,7 @@ extension RTCSession {
         } else {
             let remainingConnections = await connectionManager.findAllConnections()
             for connection in remainingConnections {
-#if canImport(WebRTC)
+#if !os(Android)
                 stopInboundVideoFlowProbe(connectionId: connection.id)
                 stopOutboundVideoFlowProbe(connectionId: connection.id)
 #endif
@@ -1214,7 +1166,7 @@ extension RTCSession {
 #if os(Android)
         lastInboundVideoCountersByConnectionId.removeAll()
 #endif
-#if canImport(WebRTC)
+#if !os(Android)
         for task in inboundVideoFlowProbeTasksByConnectionId.values {
             task.cancel()
         }
@@ -1246,7 +1198,7 @@ extension RTCSession {
         lastFrameKeyIndexByParticipantId.removeAll()
         lastSharedFrameKeyIndex = 0
         clearAndroidSessionRemoteAudioResolvedTrackIdsForNewCall()
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         keyProvider = nil
 #endif
 #if os(Android)

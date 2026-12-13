@@ -4,8 +4,7 @@ import BinaryCodable
 import DoubleRatchetKit
 import Crypto
 import Dispatch
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 @testable import PQSRTC
 

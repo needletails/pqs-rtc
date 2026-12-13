@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import DoubleRatchetKit
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 
 @testable import PQSRTC
 

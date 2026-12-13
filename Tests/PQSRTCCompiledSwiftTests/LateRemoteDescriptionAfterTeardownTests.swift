@@ -1,84 +1,36 @@
 import Foundation
-import ObjectiveC
 import Testing
 import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
-/// Withholds one peer connection's `setRemoteDescription` completion after WebRTC has applied the
-/// description, so `setRemote` stays suspended there while the test tears the call down.
-private final class HeldSetRemoteDescription: @unchecked Sendable {
-    typealias Completion = @convention(block) (NSError?) -> Void
-    private typealias Original = @convention(c) (AnyObject, Selector, WebRTC.RTCSessionDescription, @escaping Completion) -> Void
+/// Withholds the return of `setRemoteDescription` once the description is applied, so
+/// `setRemote` stays suspended there while the test tears the call down.
+private final class HeldPeerConnection: RTCPeerConnection, @unchecked Sendable {
+    private let applied = AsyncStream<(any Error)?>.makeStream()
+    private let released = AsyncStream<Void>.makeStream()
 
-    enum HoldError: Error {
-        case missingMethod
+    override func setRemoteDescription(_ description: RTCSessionDescription) async throws {
+        do {
+            try await super.setRemoteDescription(description)
+            applied.continuation.yield(nil)
+        } catch {
+            applied.continuation.yield(error)
+            throw error
+        }
+        for await _ in released.stream { break }
     }
 
-    private let lock = NSLock()
-    private let method: Method
-    private let originalIMP: IMP
-    private var held: (completion: Completion, error: NSError?)?
-    private var appliedWaiter: CheckedContinuation<Void, Never>?
-
-    init(peerConnection target: WebRTC.RTCPeerConnection) throws {
-        let selector = NSSelectorFromString("setRemoteDescription:completionHandler:")
-        guard let method = class_getInstanceMethod(WebRTC.RTCPeerConnection.self, selector) else {
-            throw HoldError.missingMethod
-        }
-        self.method = method
-        self.originalIMP = method_getImplementation(method)
-        let original = unsafeBitCast(originalIMP, to: Original.self)
-        let replacement: @convention(block) (AnyObject, WebRTC.RTCSessionDescription, @escaping Completion) -> Void = {
-            [weak self, weak target] peerConnection, sdp, completion in
-            guard let self, peerConnection === target else {
-                original(peerConnection, selector, sdp, completion)
-                return
-            }
-            original(peerConnection, selector, sdp) { error in self.hold(completion, error: error) }
-        }
-        method_setImplementation(method, imp_implementationWithBlock(replacement))
-    }
-
-    func restore() {
-        method_setImplementation(method, originalIMP)
-    }
-
-    /// Returns once WebRTC has applied the description; `setRemote` is still suspended.
-    func waitUntilApplied() async -> NSError? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let alreadyApplied = lock.withLock {
-                if held != nil { return true }
-                appliedWaiter = continuation
-                return false
-            }
-            if alreadyApplied { continuation.resume() }
-        }
-        return lock.withLock { held?.error }
+    /// Returns once the description is applied; `setRemote` is still suspended.
+    func waitUntilApplied() async -> (any Error)? {
+        for await error in applied.stream { return error }
+        return nil
     }
 
     /// Lets `setRemote` resume.
-    func release() {
-        let released = lock.withLock {
-            let value = held
-            held = nil
-            return value
-        }
-        released?.completion(released?.error)
-    }
-
-    private func hold(_ completion: @escaping Completion, error: NSError?) {
-        let waiter = lock.withLock {
-            held = (completion, error)
-            let waiter = appliedWaiter
-            appliedWaiter = nil
-            return waiter
-        }
-        waiter?.resume()
-    }
+    func release() { released.continuation.finish() }
 }
 
 /// A remote description can land after its call was torn down: `setRemote` awaits
@@ -99,20 +51,10 @@ struct LateRemoteDescriptionAfterTeardownTests {
         func didEnd(call: Call, endState: CallStateMachine.EndState) async throws {}
     }
 
-    enum TestError: Error {
-        case peerConnectionCreationFailed
-    }
-
     private let events = TestTransportEvents()
 
-    private func makePeerConnection() throws -> WebRTC.RTCPeerConnection {
-        let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
-            throw TestError.peerConnectionCreationFailed
-        }
-        return peerConnection
+    private func makePeerConnection() -> HeldPeerConnection {
+        HeldPeerConnection(configuration: RTCConfiguration(), delegate: nil)
     }
 
     /// An inbound 1:1 call from Alice to Bob, the local participant.
@@ -123,8 +65,8 @@ struct LateRemoteDescriptionAfterTeardownTests {
     }
 
     /// Registers Bob's peer connection for `call`, as `createPeerConnection` does when the call rings.
-    private func addConnection(for call: Call, to session: RTCSession) async throws -> WebRTC.RTCPeerConnection {
-        let peerConnection = try makePeerConnection()
+    private func addConnection(for call: Call, to session: RTCSession) async throws -> HeldPeerConnection {
+        let peerConnection = makePeerConnection()
         let identity = try await KeyManager().generateSenderIdentity(
             connectionId: call.sharedCommunicationId,
             secretName: "bob"
@@ -150,7 +92,7 @@ struct LateRemoteDescriptionAfterTeardownTests {
 
     /// Alice's offer: one audio m-line.
     private func makeRemoteOffer() async throws -> SessionDescription {
-        let alice = try makePeerConnection()
+        let alice = makePeerConnection()
         defer { alice.close() }
         _ = alice.addTransceiver(of: .audio)
         let offer = try await alice.offer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
@@ -168,17 +110,14 @@ struct LateRemoteDescriptionAfterTeardownTests {
         let peerConnectionA = try await addConnection(for: callA, to: session)
         let offer = try await makeRemoteOffer()
 
-        let hold = try HeldSetRemoteDescription(peerConnection: peerConnectionA)
-        defer { hold.restore() }
-
-        // Call A's offer lands in WebRTC; setRemote is still suspended when the hangup runs.
+        // Call A's offer is applied; setRemote is still suspended when the hangup runs.
         let lateOffer = Task {
             try await session.handleOffer(call: callA, sdp: offer, answerDeviceId: "bob-device")
         }
-        let applyError = await hold.waitUntilApplied()
-        #expect(applyError == nil, "WebRTC did not apply the offer: \(String(describing: applyError))")
+        let applyError = await peerConnectionA.waitUntilApplied()
+        #expect(applyError == nil, "the offer was not applied: \(String(describing: applyError))")
         try await session.endCall(callA)
-        hold.release()
+        peerConnectionA.release()
 
         // Call A is gone, so its offer is not answered.
         do {
@@ -222,7 +161,7 @@ struct LateRemoteDescriptionAfterTeardownTests {
             contentsOf: packageRoot.appendingPathComponent("Sources/PQSRTC/RTCSession+Exchange.swift"),
             encoding: .utf8
         )
-        for setRemote in ["setRemote(\n        sdp: RTCSessionDescription,", "setRemote(\n        sdp: WebRTC.RTCSessionDescription,"] {
+        for setRemote in ["setRemote(\n        sdp: RTCSessionDescription,", "setRemote(\n        sdp: RTCSessionDescription,"] {
             let body = try SourceContract.sourceBody(of: setRemote, in: exchange)
             #expect(body.contains("return await recordRemoteDescriptionApplied(on: connection, call: call)"))
         }

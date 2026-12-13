@@ -3,9 +3,8 @@ import Testing
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 import CoreVideo
-import WebRTC
 
 /// The render-safe copy in ``RTCVideoRenderWrapper`` allocates its own destination pixel buffer,
 /// whose bytes-per-row CoreVideo picks. A decoded source buffer can carry different row padding,

@@ -16,7 +16,7 @@
 //
 
 #if os(iOS) || os(macOS)
-import WebRTC
+import AVFoundation
 import NeedleTailLogger
 final class RTCVideoCaptureWrapper: RTCVideoCapturer, @unchecked Sendable {
     

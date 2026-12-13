@@ -25,11 +25,10 @@ import Foundation
 ///
 /// ## Integration strategy (Phase 0 result)
 ///
-/// The bundled webrtc-sdk XCFramework (needletails/Specs, M144) exposes
-/// `RTCDefaultAudioProcessingModule` with a `capturePostProcessingDelegate`
-/// that receives each 10 ms capture buffer as writable float channel data.
-/// `ScreenShareSystemAudioCapturePostProcessor` adds buffered system-audio
-/// samples into those buffers. Mixing happens *after* APM (AEC/AGC/NS), so
+/// `RTCCallAudio` hands each microphone buffer to
+/// `ScreenShareSystemAudioCapturePostProcessor` as writable float channel data
+/// before it goes to the senders. The processor adds buffered system-audio
+/// samples into it. Mixing happens *after* the system's voice processing, so
 /// shared media is not voice-processed.
 ///
 /// ## Rules

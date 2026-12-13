@@ -1,12 +1,9 @@
 import Foundation
 import Testing
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 /// An outbound call that is already `.connected` and then loses ICE must not stay connected on a
 /// dead peer connection: the disconnect grace timer bounds it when no relay retry is left, and
 /// while a relay retry's re-offer goes unanswered; relay is only tried when the strategy

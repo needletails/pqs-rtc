@@ -19,9 +19,6 @@ import Foundation
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #endif
-#if !os(Android)
-import WebRTC
-#endif
 
 //import NeedleTailLogger
 
@@ -105,7 +102,7 @@ public struct IceCandidate: Codable, Sendable {
     ///   - id: A unique identifier for this candidate
     ///
     /// - Throws: `IceCandidateError` if the candidate data is invalid
-    public init(from iceCandidate: WebRTC.RTCIceCandidate, id: Int) throws {
+    public init(from iceCandidate: RTCIceCandidate, id: Int) throws {
         // Validate input parameters for production safety
         guard id >= 0 else {
             throw IceCandidateError.invalidID(id)
@@ -129,10 +126,10 @@ public struct IceCandidate: Codable, Sendable {
     /// for use in WebRTC operations.
     ///
     /// - Returns: A `RTCIceCandidate` instance with the same data
-    public var rtcIceCandidate: WebRTC.RTCIceCandidate {
+    public var rtcIceCandidate: RTCIceCandidate {
         // Preserve `nil` mid when absent; m-line index is sufficient for many stacks.
         // Using an empty string can cause candidates to be ignored by some implementations.
-        return WebRTC.RTCIceCandidate(sdp: self.sdp, sdpMLineIndex: self.sdpMLineIndex, sdpMid: self.sdpMid)
+        return RTCIceCandidate(sdp: self.sdp, sdpMLineIndex: self.sdpMLineIndex, sdpMid: self.sdpMid)
     }
     #else
     public init(from iceCandidate: RTCIceCandidate, id: Int) throws {

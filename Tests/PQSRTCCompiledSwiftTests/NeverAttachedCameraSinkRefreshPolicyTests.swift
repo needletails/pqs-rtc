@@ -83,7 +83,7 @@ struct NeverAttachedCameraSinkRefreshPolicyTests {
         )
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     @Test("destructive decode-stall recovery stays closed for never-attached advancing ingress")
     func destructiveRecoveryStaysClosedForNeverAttachedAdvancingIngress() {
         let advancing = RTCSession.InboundVideoFlowCheck(

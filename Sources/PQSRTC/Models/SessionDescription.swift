@@ -16,21 +16,11 @@
 //
 
 import Foundation
-#if !os(Android)
-import WebRTC
-#endif
-#if SKIP
-import org.webrtc.__
-#endif
 
 /// Errors that can occur during session description operations.
 public enum SessionDescriptionError: Error, Sendable {
     case invalidSDP(String)
-#if !os(Android)
-    case unknownSdpType(WebRTC.RTCSdpType)
-#elseif SKIP
-    case unknownSdpType(org.webrtc.SessionDescription.`Type`)
-#endif
+    case unknownSdpType(RTCSdpType)
     case conversionFailed(String)
     case invalidType(String)
     
@@ -38,13 +28,8 @@ public enum SessionDescriptionError: Error, Sendable {
         switch self {
         case .invalidSDP(let message):
             return "Invalid SDP: \(message)"
-#if canImport(WebRTC)
         case .unknownSdpType(let type):
             return "Unknown SDP type: \(type)"
-#elseif SKIP
-        case .unknownSdpType(let type):
-            return "Unknown SDP type: \(type)"
-#endif
         case .conversionFailed(let reason):
             return "Session description conversion failed: \(reason)"
         case .invalidType(let type):
@@ -80,7 +65,6 @@ public struct SessionDescription: Codable, Sendable {
     /// Determines the role and purpose of this description in the WebRTC negotiation process.
     public let type: SdpType
     
-    #if !os(Android)
     /// Initializes a new instance of `SessionDescription` from an `RTCSessionDescription`.
     ///
     /// Creates a Swift wrapper around the WebRTC session description with validation
@@ -89,7 +73,7 @@ public struct SessionDescription: Codable, Sendable {
     /// - Parameter rtcSessionDescription: The WebRTC session description to wrap
     ///
     /// - Throws: `SessionDescriptionError` if the description data is invalid
-    public init(fromRTC rtcSessionDescription: WebRTC.RTCSessionDescription) throws {
+    public init(fromRTC rtcSessionDescription: RTCSessionDescription) throws {
         // Validate input parameters for production safety
         guard !rtcSessionDescription.sdp.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty else {
             throw SessionDescriptionError.invalidSDP("SDP cannot be empty")
@@ -118,56 +102,9 @@ public struct SessionDescription: Codable, Sendable {
     /// for use in WebRTC operations.
     ///
     /// - Returns: A `RTCSessionDescription` instance with the same data
-    public var rtcSessionDescription: WebRTC.RTCSessionDescription {
-        return WebRTC.RTCSessionDescription(type: self.type.rtcSdpType, sdp: self.sdp)
-    }
-    
-    #elseif os(Android)
-    /// Initializes a new instance of `SessionDescription` from an `RTCSessionDescription`.
-    ///
-    /// Creates a Swift wrapper around the WebRTC session description with validation
-    /// for production safety.
-    ///
-    /// - Parameter rtcSessionDescription: The WebRTC session description to wrap
-    ///
-    /// - Throws: `SessionDescriptionError` if the description data is invalid
-    public init(fromRTC rtcSessionDescription: RTCSessionDescription) throws {
-        // Validate input parameters for production safety
-        guard !rtcSessionDescription.sdp.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty else {
-            throw SessionDescriptionError.invalidSDP("SDP cannot be empty")
-        }
-        
-        self.sdp = rtcSessionDescription.sdp.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
-        self.type = .offer
-#if SKIP
-        // Safely convert RTCSdpType to our enum
-        switch rtcSessionDescription.type {
-        case org.webrtc.SessionDescription.`Type`.offer:
-            self.type = .offer
-        case org.webrtc.SessionDescription.`Type`.prAnswer:
-            self.type = .prAnswer
-        case org.webrtc.SessionDescription.`Type`.answer:
-            self.type = .answer
-        case org.webrtc.SessionDescription.`Type`.rollback:
-            self.type = .rollback
-        @unknown default:
-            throw SessionDescriptionError.unknownSdpType(rtcSessionDescription.type)
-        }
-#endif
-    }
-
-#if SKIP
-    /// Converts this Swift wrapper back to a WebRTC `RTCSessionDescription`.
-    ///
-    /// This method safely converts the validated Swift struct back to the WebRTC type
-    /// for use in WebRTC operations.
-    ///
-    /// - Returns: A `RTCSessionDescription` instance with the same data
     public var rtcSessionDescription: RTCSessionDescription {
         return RTCSessionDescription(type: self.type.rtcSdpType, sdp: self.sdp)
     }
-#endif
-#endif
     
     // MARK: - Production Helper Methods
     
@@ -216,21 +153,7 @@ public enum SdpType: String, Codable, Sendable, CaseIterable {
     case answer = "answer"
     case rollback = "rollback"
     
-#if SKIP
-    public var rtcSdpType: org.webrtc.SessionDescription.`Type` {
-        switch self {
-        case .offer:
-            return org.webrtc.SessionDescription.`Type`.offer
-        case .prAnswer:
-            return org.webrtc.SessionDescription.`Type`.prAnswer
-        case .answer:
-            return org.webrtc.SessionDescription.`Type`.answer
-        case .rollback:
-            return org.webrtc.SessionDescription.`Type`.rollback
-        }
-    }
-#elseif !os(Android)
-    public var rtcSdpType: WebRTC.RTCSdpType {
+    public var rtcSdpType: RTCSdpType {
         switch self {
         case .offer:    return .offer
         case .answer:   return .answer
@@ -238,7 +161,6 @@ public enum SdpType: String, Codable, Sendable, CaseIterable {
         case .rollback: return .rollback
         }
     }
-#endif
     /// Returns a human-readable description for logging purposes.
     public var description: String {
         return rawValue

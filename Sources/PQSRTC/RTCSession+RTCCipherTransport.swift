@@ -18,9 +18,6 @@
 import Foundation
 import DoubleRatchetKit
 import DequeModule
-#if canImport(WebRTC)
-@preconcurrency import WebRTC
-#endif
 
 extension RTCSession {
     // MARK: - 1:1 SFU frame E2EE contract
@@ -740,7 +737,7 @@ extension RTCSession {
         return outboundCall
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     enum TrackKind: Sendable {
         case videoSender(RTCRtpSender), videoReceiver(RTCRtpReceiver), audioSender(RTCRtpSender), audioReceiver(RTCRtpReceiver)
         case screenSender(RTCRtpSender), screenReceiver(RTCRtpReceiver)
@@ -789,7 +786,7 @@ extension RTCSession {
         cryptor.enabled = true
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     /// Keeps SFU remote audio muted at the WebRTC track until FrameCryptor is bound. Without this,
     /// encrypted RTP reaches the decoder during renegotiation and sounds like garbled noise.
     func holdAppleRemoteSfuAudioTrackUntilCryptorBound(_ track: RTCAudioTrack) {
@@ -1073,7 +1070,7 @@ extension RTCSession {
         from connection: inout RTCConnection,
         reason: String
     ) async {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         guard let cryptor = connection.screenSenderCryptor else {
             connection.screenSenderCryptorBinding = nil
             return
@@ -1112,7 +1109,7 @@ extension RTCSession {
     /// grace expiry), where `Task.sleep` returns at once; the unstructured task does not inherit
     /// that cancellation, so the drain always waits.
     func drainAppleSenderFrameTransformersBeforeSenderTeardown() async {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         await Task { try? await Task.sleep(nanoseconds: 80_000_000) }.value
 #endif
     }
@@ -1403,7 +1400,7 @@ extension RTCSession {
     public func resetFrameEncryptionKeyProviderForNewCallAttempt() {
 #if os(Android)
         rtcClient.resetFrameKeyProviderForHangup()
-#elseif canImport(WebRTC)
+#elseif !os(Android)
         keyProvider = nil
 #endif
         lastFrameKeyIndexByParticipantId.removeAll()
@@ -1422,7 +1419,7 @@ extension RTCSession {
     public func setFrameEncryptionKey(_ key: Data, index: Int, for participantId: String) async {
         let participantId = Self.conferenceParticipantIdentityKey(participantId)
         let keyRingIndex = frameCryptorKeyRingIndex(index)
-#if canImport(WebRTC)
+#if !os(Android)
         guard enableEncryption else { return }
         ensureFrameKeyProviderIfNeeded()
         guard let keyProvider else {
@@ -1459,7 +1456,7 @@ extension RTCSession {
             }
         }
 #endif
-#if canImport(WebRTC)
+#if !os(Android)
         await syncAppleFrameCryptorKeyIndex(participantId: participantId, index: keyRingIndex)
         if enableEncryption, frameEncryptionKeyMode == .perParticipant {
             let connections = await connectionManager.findAllConnections()
@@ -1488,7 +1485,7 @@ extension RTCSession {
         }
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// Ratchets and returns the next key for a participant/index.
     ///
     /// Note: This is optional for some designs; many deployments distribute derived
@@ -2052,7 +2049,7 @@ extension RTCSession {
             force: force)
         let keyRingIndex = frameCryptorKeyRingIndex(ratchetIndex)
 
-#if canImport(WebRTC)
+#if !os(Android)
         // Only apply media key to the WebRTC FrameCryptorKeyProvider when frame encryption is enabled.
         if enableEncryption {
             ensureFrameKeyProviderIfNeeded()
@@ -2165,7 +2162,7 @@ extension RTCSession {
             )
         }
 
-#if canImport(WebRTC)
+#if !os(Android)
         // Only apply frame keys when frame encryption is enabled.
         if enableEncryption {
             ensureFrameKeyProviderIfNeeded()
@@ -2683,7 +2680,7 @@ extension RTCSession {
 
             let remoteTrackOwner = remoteTrackOwnerParticipantId(connection: connection, call: call)
 
-#if canImport(WebRTC)
+#if !os(Android)
             let hasVideoReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kRTCMediaStreamTrackKindVideo }
             let hasAudioReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kRTCMediaStreamTrackKindAudio }
             logger.log(level: .info, message: "\(hasVideoReceiver ? "Has video receiver" : "Missing video receiver") \(hasAudioReceiver ? "Has audio receiver" : "Missing audio receiver")")
@@ -2798,7 +2795,7 @@ extension RTCSession {
     }
 }
 
-#if canImport(WebRTC)
+#if !os(Android)
 extension RTCSession {
     /// Legacy Apple retry hook for receive-side frame key provisioning.
     ///

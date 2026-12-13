@@ -17,7 +17,7 @@
 
 #if os(iOS) || os(macOS)
 import AVKit
-import WebRTC
+import Foundation
 
 final class CaptureOutputWrapper: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     

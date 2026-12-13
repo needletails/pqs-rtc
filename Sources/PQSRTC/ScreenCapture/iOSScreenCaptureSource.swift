@@ -22,7 +22,7 @@ import Darwin
 import Foundation
 import ImageIO
 import NeedleTailLogger
-import WebRTC
+import AVFoundation
 
 /// Receives full-device ReplayKit Broadcast Upload frames from the app extension and
 /// pushes them into a WebRTC `RTCVideoSource`.

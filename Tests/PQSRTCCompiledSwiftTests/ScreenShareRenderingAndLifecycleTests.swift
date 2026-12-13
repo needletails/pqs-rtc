@@ -1,8 +1,8 @@
 import CoreGraphics
 import CoreImage
 import Testing
-#if canImport(WebRTC)
-import WebRTC
+#if !os(Android)
+import Foundation
 #endif
 
 @testable import PQSRTC
@@ -72,7 +72,7 @@ struct ScreenShareRenderingAndLifecycleTests {
     }
 #endif
 
-#if canImport(WebRTC)
+#if !os(Android)
     @Test("ReplayKit orientation maps to WebRTC rotation metadata")
     func replayKitOrientationMapsToWebRTCRotation() {
         #expect(ReplayKitScreenShareJPEGOrientation.videoRotation(forRawValue: UInt8(CGImagePropertyOrientation.up.rawValue)) == ._0)

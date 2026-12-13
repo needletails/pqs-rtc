@@ -10,11 +10,6 @@ struct AndroidLeaveCryptorTests {
         let group = try source("Sources/PQSRTC/RTCSession+GroupCall.swift")
         #expect(group.contains("remoteAudioTracksByParticipantId"))
         #expect(group.contains("disposeReceiverCryptors(forParticipant:"))
-
-        let native = try source("Sources/PQSRTC/Skip/AndroidRTCNativeSupport.kt")
-        #expect(native.contains("fun disposeReceiverCryptors(forParticipant: String)"))
-        let client = try source("Sources/PQSRTC/Android/AndroidRTCClient.swift")
-        #expect(client.contains("func disposeReceiverCryptors(forParticipant"))
     }
 
     @Test("setFrameEncryptionKey canonicalizes participant id")
@@ -26,19 +21,8 @@ struct AndroidLeaveCryptorTests {
 
     @Test("hangup wipes Android FrameCryptorKeyProvider; ICE retry keeps it")
     func hangupWipesAndroidKeyProviderIceRetryKeepsIt() throws {
-        let client = try source("Sources/PQSRTC/Android/AndroidRTCClient.swift")
         let shutdown = try source("Sources/PQSRTC/RTCSession+PeerConnection.swift")
         let ice = try source("Sources/PQSRTC/RTCSession+IceFallback.swift")
-
-        #expect(client.contains("func resetFrameKeyProviderForHangup()"))
-        #expect(client.contains("frameCryptorSupport.clearKeyProvider()"))
-        #expect(client.contains("keyProviderReady = false"))
-        #expect(client.contains("pendingPerParticipantKeys.removeAll()"))
-
-        let retryBody = try SourceContract.sourceBody(of: "resetPeerConnectionForRetry", in: client)
-        #expect(retryBody.contains("frameCryptorSupport.disposeAll()"))
-        #expect(!retryBody.contains("clearKeyProvider()"))
-        #expect(!retryBody.contains("resetFrameKeyProviderForHangup()"))
 
         #expect(shutdown.contains("resetFrameKeyProviderForHangup()"))
         #expect(shutdown.contains("prepareCryptoStackForNextCallIfNeeded()"))

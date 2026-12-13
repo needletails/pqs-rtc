@@ -4,9 +4,6 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
-#endif
 
 /// A late or duplicate answer reaches a peer connection whose signaling is already stable (its offer
 /// was answered). Applying it fails with "wrong state", which ends a live call, so both platforms
@@ -27,7 +24,7 @@ struct StaleRemoteAnswerGuardTests {
         #expect(androidSetRemote.contains("return .dropped"))
 
         let appleSetRemote = try SourceContract.sourceBody(
-            of: "setRemote(\n        sdp: WebRTC.RTCSessionDescription,",
+            of: "setRemote(\n        sdp: RTCSessionDescription,",
             in: exchange
         )
         #expect(appleSetRemote.contains("isStaleRemoteAnswer("))
@@ -42,7 +39,7 @@ struct StaleRemoteAnswerGuardTests {
                 "Android guard must read the signaling state the peer observer reported")
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     actor TestTransportEvents: RTCTransportEvents {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
@@ -71,7 +68,6 @@ struct StaleRemoteAnswerGuardTests {
 
         // A fresh peer connection has no offer outstanding: its signaling state is stable.
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
@@ -98,7 +94,7 @@ struct StaleRemoteAnswerGuardTests {
         ))
 
         let result = try await session.setRemote(
-            sdp: WebRTC.RTCSessionDescription(type: .answer, sdp: "v=0\r\n"),
+            sdp: RTCSessionDescription(type: .answer, sdp: "v=0\r\n"),
             call: call
         )
         #expect(result == .dropped)

@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// The SFU renegotiation answer's outbound-send wait token belongs to the `TaskProcessor` that
 /// issued it (see `HangupDuringSfuOfferEncryptTests`). Hangup retires that processor while the
@@ -61,7 +60,6 @@ struct HangupDuringSfuRenegotiationAnswerTests {
 
     private func makePeerConnection() throws -> RTCPeerConnection {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed

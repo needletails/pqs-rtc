@@ -1,8 +1,5 @@
 import Foundation
 import Testing
-#if canImport(WebRTC)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
@@ -36,7 +33,7 @@ struct RelayFallbackRetryTests {
         return await predicate()
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     @Test("ice_timeout relay retry run by the fallback timer is not cancelled by that timer")
     func iceTimeoutRelayRetryOffersRelayPeerConnection() async throws {
         let transport = Transport()

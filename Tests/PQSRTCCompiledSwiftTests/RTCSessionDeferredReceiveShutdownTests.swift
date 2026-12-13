@@ -1,4 +1,4 @@
-#if canImport(WebRTC)
+#if !os(Android)
 import Foundation
 import Testing
 

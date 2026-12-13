@@ -17,7 +17,7 @@
 import AppKit
 import CoreGraphics
 import ScreenCaptureKit
-import WebRTC
+import AVFoundation
 import CoreMedia
 import QuartzCore
 import NeedleTailLogger

@@ -17,8 +17,6 @@ public enum PQSRTCDiagnostics: Sendable {
     ///
     /// - **DEBUG** builds: enabled by default (no env var needed).
     /// - **Release** builds: disabled unless the process environment sets **`PQSRTC_REMOTE_VIDEO_TRACE_LOGGING=1`**.
-    ///
-    /// `NeedleTailMediaKit` / `MetalProcessor` uses the same env var name for matching I420-upload traces.
     public static let remoteVideoTraceLoggingEnabled: Bool = {
  #if DEBUG
         return true

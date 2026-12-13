@@ -7,16 +7,11 @@ import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
-import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CaptureRequest
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
-import android.util.Range
-import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -25,110 +20,10 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import kotlin.math.max
 import kotlin.math.min
-import org.webrtc.AudioTrack
-import org.webrtc.CameraVideoCapturer
-import org.webrtc.CapturerObserver
-import org.webrtc.EglBase
-import org.webrtc.EglRenderer
-import org.webrtc.FrameCryptor
-import org.webrtc.FrameCryptorAlgorithm
-import org.webrtc.FrameCryptorFactory
-import org.webrtc.FrameCryptorKeyProvider
-import org.webrtc.GlShader
-import org.webrtc.GlUtil
-import org.webrtc.JavaI420Buffer
-import org.webrtc.Logging
-import org.webrtc.MediaStreamTrack
-import org.webrtc.PeerConnection
-import org.webrtc.PeerConnectionFactory
-import org.webrtc.RendererCommon
-import org.webrtc.RtpReceiver
-import org.webrtc.RtpSender
-import org.webrtc.RtpTransceiver
-import org.webrtc.SdpObserver
-import org.webrtc.SessionDescription
-import org.webrtc.SurfaceViewRenderer
-import org.webrtc.VideoFrame
-import org.webrtc.VideoSink
-import org.webrtc.YuvConverter
-import org.webrtc.VideoTrack
-import org.webrtc.YuvHelper
 import skip.foundation.ProcessInfo
 import java.nio.FloatBuffer
 import java.util.ConcurrentModificationException
 import java.util.WeakHashMap
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-
-/**
- * Applies local SDP on the raw Java [PeerConnection].
- *
- * Skip's `RTCPeerConnection` wrapper has no `setLocalDescription`. A Skip-bridged Swift
- * `SdpObserver` also parks answer `createAnswer` when signaling goes STABLE during JNI.
- * This wait is Java-to-Java: native `onSetSuccess` / `onSetFailure` counts down the latch.
- */
-object AndroidNativeSetLocalDescription {
-    fun applyAndWait(peerConnection: PeerConnection, sdp: SessionDescription): String? {
-        val errorHolder = arrayOfNulls<String>(1)
-        val latch = CountDownLatch(1)
-        val observer = object : SdpObserver {
-            override fun onSetSuccess() {
-                AndroidRTCViewSupport.logD("AndroidRTCClient", "setLocalDescription completed via kotlin-observer")
-                latch.countDown()
-            }
-
-            override fun onSetFailure(error: String?) {
-                Log.e("AndroidRTCClient", "setLocalDescription failed: $error")
-                errorHolder[0] = error ?: "set description failed"
-                latch.countDown()
-            }
-
-            override fun onCreateSuccess(desc: SessionDescription?) {}
-
-            override fun onCreateFailure(error: String?) {}
-        }
-        peerConnection.setLocalDescription(observer, sdp)
-        latch.await()
-        return errorHolder[0]
-    }
-}
-
-/**
- * FrameCryptor reuse policy for Android SFU renegotiation.
- *
- * SFU renegotiation can swap the live [RtpReceiver] while the negotiated track id stays stable.
- * Reuse only when both the track id and receiver wrapper identity still match.
- */
-internal object AndroidReceiverCryptorPolicy {
-    fun shouldReuseReceiverCryptorBinding(
-        existingTrackId: String?,
-        newTrackId: String,
-        existingReceiverKey: String?,
-        newReceiverKey: String,
-    ): Boolean {
-        if (newTrackId.isEmpty() || newReceiverKey.isEmpty()) return false
-        return existingTrackId == newTrackId && existingReceiverKey == newReceiverKey
-    }
-
-    fun shouldReuseAudioReceiverCryptorBinding(
-        existingTrackId: String?,
-        newTrackId: String,
-    ): Boolean {
-        return newTrackId.isNotEmpty() && existingTrackId == newTrackId
-    }
-
-    fun shouldAttachAndroidSfuAudioReceiverCryptorAfterSdp(
-        existingTrackId: String?,
-        advertisedTrackId: String,
-        hasLiveReceiverCryptor: Boolean,
-    ): Boolean {
-        if (advertisedTrackId.isEmpty()) return false
-        if (existingTrackId.isNullOrEmpty()) return true
-        if (existingTrackId != advertisedTrackId) return true
-        return !hasLiveReceiverCryptor
-    }
-}
 
 /**
  * Holds the MediaProjection consent result entirely on the Kotlin side.
@@ -242,908 +137,65 @@ object AndroidCaptureUIPreferenceCache {
     }
 }
 
-/// Skin-weighted luma blur on a worker. A 5-tap at 1280×720 is ~1 px after
-/// the local overlay downscales to ~367 px (Device3 17:57: I420Softened
-/// logged, user still saw no filter). Blur a 1/4 plane then upsample so the
-/// look matches iOS Gaussian σ≈min(w,h)/240 on the small tile.
-private class VideoAppearanceFrameSoftening {
-    private val blurWeight = 45
-    private val downScale = 4
-    private var luma = ByteArray(0)
-    private var blurTmp = ByteArray(0)
-    private var downLuma = ByteArray(0)
-    private var downBlur = ByteArray(0)
-    private var rowBuf = ByteArray(0)
-    private var chromaU = ByteArray(0)
-    private var chromaV = ByteArray(0)
-    private var skinWeight = ByteArray(0)
-    private var loggedFirstSoften = false
-
-    fun resetDiagnostics() {
-        loggedFirstSoften = false
-    }
-
-    fun soften(frame: VideoFrame): VideoFrame? {
-        val src = frame.buffer.toI420() ?: return null
-        val w = src.width
-        val h = src.height
-        val cw = (w + 1) / 2
-        val ch = (h + 1) / 2
-        val dw = max(1, w / downScale)
-        val dh = max(1, h / downScale)
-        val dst = JavaI420Buffer.allocate(w, h)
-        computeSkinWeights(src.dataU, src.strideU, src.dataV, src.strideV, cw, ch)
-        if (!loggedFirstSoften) {
-            loggedFirstSoften = true
-            val n = cw * ch
-            var skin = 0
-            var i = 0
-            while (i < n) {
-                if ((skinWeight[i].toInt() and 0xFF) > 0) {
-                    skin++
-                }
-                i++
-            }
-            val skinPct = if (n > 0) (skin * 100) / n else 0
-            AndroidRTCViewSupport.logD(
-                "AndroidRTCClient",
-                "Appearance softening first frame ${w}x${h} down=${dw}x${dh} skinPct=$skinPct",
-            )
-        }
-        softenYPlane(src.dataY, src.strideY, dst.dataY, dst.strideY, w, h, cw, dw, dh)
-        copyPlane(src.dataU, src.strideU, dst.dataU, dst.strideU, cw, ch)
-        copyPlane(src.dataV, src.strideV, dst.dataV, dst.strideV, cw, ch)
-        src.release()
-        return VideoFrame(dst, frame.rotation, frame.timestampNs)
-    }
-
-    private fun computeSkinWeights(
-        u: java.nio.ByteBuffer,
-        uStride: Int,
-        v: java.nio.ByteBuffer,
-        vStride: Int,
-        cw: Int,
-        ch: Int,
-    ) {
-        val n = cw * ch
-        if (chromaU.size < n) {
-            chromaU = ByteArray(n)
-            chromaV = ByteArray(n)
-            skinWeight = ByteArray(n)
-        }
-        val us = u.duplicate()
-        val vs = v.duplicate()
-        var row = 0
-        while (row < ch) {
-            us.position(row * uStride)
-            us.get(chromaU, row * cw, cw)
-            vs.position(row * vStride)
-            vs.get(chromaV, row * cw, cw)
-            row++
-        }
-        var i = 0
-        while (i < n) {
-            val cb = chromaU[i].toInt() and 0xFF
-            val cr = chromaV[i].toInt() and 0xFF
-            val dcb = cb - 102
-            val dcr = cr - 153
-            val dist = (dcb * dcb * 100) / 625 + (dcr * dcr * 100) / 400
-            val wgt = when {
-                dist >= 160 -> 0
-                dist <= 70 -> blurWeight
-                else -> (blurWeight * (160 - dist)) / 90
-            }
-            skinWeight[i] = wgt.toByte()
-            i++
-        }
-    }
-
-    private fun copyPlane(
-        src: java.nio.ByteBuffer,
-        srcStride: Int,
-        dst: java.nio.ByteBuffer,
-        dstStride: Int,
-        width: Int,
-        height: Int,
-    ) {
-        val s = src.duplicate()
-        val d = dst.duplicate()
-        if (rowBuf.size < width) {
-            rowBuf = ByteArray(width)
-        }
-        var row = 0
-        while (row < height) {
-            s.position(row * srcStride)
-            s.get(rowBuf, 0, width)
-            d.position(row * dstStride)
-            d.put(rowBuf, 0, width)
-            row++
-        }
-    }
-
-    private fun softenYPlane(
-        src: java.nio.ByteBuffer,
-        srcStride: Int,
-        dst: java.nio.ByteBuffer,
-        dstStride: Int,
-        width: Int,
-        height: Int,
-        chromaWidth: Int,
-        downWidth: Int,
-        downHeight: Int,
-    ) {
-        val n = width * height
-        if (luma.size < n) {
-            luma = ByteArray(n)
-            blurTmp = ByteArray(n)
-        }
-        val downN = downWidth * downHeight
-        if (downLuma.size < downN) {
-            downLuma = ByteArray(downN)
-            downBlur = ByteArray(downN)
-        }
-        val s = src.duplicate()
-        var copyRow = 0
-        while (copyRow < height) {
-            s.position(copyRow * srcStride)
-            s.get(luma, copyRow * width, width)
-            copyRow++
-        }
-        downsampleBox(luma, width, height, downLuma, downWidth, downHeight)
-        // Two 5-tap passes on the 1/4 plane ≈ iOS Gaussian, without a full-res
-        // kernel. Do not `for (dx in -2..2)` — IntRange per pixel GC (lesson 42).
-        boxBlur5(downLuma, downBlur, downWidth, downHeight)
-        boxBlur5(downLuma, downBlur, downWidth, downHeight)
-        upsampleBilinear(downLuma, downWidth, downHeight, blurTmp, width, height)
-        var blendRow = 0
-        while (blendRow < height) {
-            val base = blendRow * width
-            val chromaRowBase = (blendRow / 2) * chromaWidth
-            var x = 0
-            while (x < width) {
-                val original = luma[base + x].toInt() and 0xFF
-                if (original >= 40 && original <= 250) {
-                    val mask = skinWeight[chromaRowBase + (x / 2)].toInt() and 0xFF
-                    if (mask > 0) {
-                        val blurred = blurTmp[base + x].toInt() and 0xFF
-                        luma[base + x] =
-                            ((original * (100 - mask) + blurred * mask) / 100).toByte()
-                    }
-                }
-                x++
-            }
-            blendRow++
-        }
-        val d = dst.duplicate()
-        var writeRow = 0
-        while (writeRow < height) {
-            d.position(writeRow * dstStride)
-            d.put(luma, writeRow * width, width)
-            writeRow++
-        }
-    }
-
-    private fun downsampleBox(
-        src: ByteArray,
-        srcWidth: Int,
-        srcHeight: Int,
-        dst: ByteArray,
-        dstWidth: Int,
-        dstHeight: Int,
-    ) {
-        var y = 0
-        while (y < dstHeight) {
-            val y0 = y * srcHeight / dstHeight
-            var y1 = (y + 1) * srcHeight / dstHeight
-            if (y1 <= y0) {
-                y1 = y0 + 1
-            }
-            if (y1 > srcHeight) {
-                y1 = srcHeight
-            }
-            var x = 0
-            while (x < dstWidth) {
-                val x0 = x * srcWidth / dstWidth
-                var x1 = (x + 1) * srcWidth / dstWidth
-                if (x1 <= x0) {
-                    x1 = x0 + 1
-                }
-                if (x1 > srcWidth) {
-                    x1 = srcWidth
-                }
-                var sum = 0
-                var count = 0
-                var yy = y0
-                while (yy < y1) {
-                    val row = yy * srcWidth
-                    var xx = x0
-                    while (xx < x1) {
-                        sum += src[row + xx].toInt() and 0xFF
-                        count++
-                        xx++
-                    }
-                    yy++
-                }
-                dst[y * dstWidth + x] = (sum / max(1, count)).toByte()
-                x++
-            }
-            y++
-        }
-    }
-
-    private fun boxBlur5(src: ByteArray, tmp: ByteArray, width: Int, height: Int) {
-        var row = 0
-        while (row < height) {
-            val base = row * width
-            var x = 0
-            while (x < width) {
-                var sum = 0
-                var dx = -2
-                while (dx <= 2) {
-                    var nx = x + dx
-                    if (nx < 0) nx = 0
-                    if (nx > width - 1) nx = width - 1
-                    sum += src[base + nx].toInt() and 0xFF
-                    dx++
-                }
-                tmp[base + x] = (sum / 5).toByte()
-                x++
-            }
-            row++
-        }
-        var col = 0
-        while (col < width) {
-            var y = 0
-            while (y < height) {
-                var sum = 0
-                var dy = -2
-                while (dy <= 2) {
-                    var ny = y + dy
-                    if (ny < 0) ny = 0
-                    if (ny > height - 1) ny = height - 1
-                    sum += tmp[ny * width + col].toInt() and 0xFF
-                    dy++
-                }
-                src[y * width + col] = (sum / 5).toByte()
-                y++
-            }
-            col++
-        }
-    }
-
-    private fun upsampleBilinear(
-        src: ByteArray,
-        srcWidth: Int,
-        srcHeight: Int,
-        dst: ByteArray,
-        dstWidth: Int,
-        dstHeight: Int,
-    ) {
-        if (srcWidth <= 1 || srcHeight <= 1 || dstWidth <= 1 || dstHeight <= 1) {
-            var y = 0
-            while (y < dstHeight) {
-                val sy = min(srcHeight - 1, y * srcHeight / max(1, dstHeight))
-                val srcRow = sy * srcWidth
-                val dstRow = y * dstWidth
-                var x = 0
-                while (x < dstWidth) {
-                    val sx = min(srcWidth - 1, x * srcWidth / max(1, dstWidth))
-                    dst[dstRow + x] = src[srcRow + sx]
-                    x++
-                }
-                y++
-            }
-            return
-        }
-        val xScale = (srcWidth - 1).toFloat() / (dstWidth - 1).toFloat()
-        val yScale = (srcHeight - 1).toFloat() / (dstHeight - 1).toFloat()
-        var y = 0
-        while (y < dstHeight) {
-            val fy = y * yScale
-            val y0 = fy.toInt()
-            var y1 = y0 + 1
-            if (y1 > srcHeight - 1) {
-                y1 = srcHeight - 1
-            }
-            val ty = fy - y0
-            val dstRow = y * dstWidth
-            var x = 0
-            while (x < dstWidth) {
-                val fx = x * xScale
-                val x0 = fx.toInt()
-                var x1 = x0 + 1
-                if (x1 > srcWidth - 1) {
-                    x1 = srcWidth - 1
-                }
-                val tx = fx - x0
-                val p00 = src[y0 * srcWidth + x0].toInt() and 0xFF
-                val p10 = src[y0 * srcWidth + x1].toInt() and 0xFF
-                val p01 = src[y1 * srcWidth + x0].toInt() and 0xFF
-                val p11 = src[y1 * srcWidth + x1].toInt() and 0xFF
-                val top = p00 + (p10 - p00) * tx
-                val bot = p01 + (p11 - p01) * tx
-                dst[dstRow + x] = (top + (bot - top) * ty).toInt().toByte()
-                x++
-            }
-            y++
-        }
-    }
-}
-
-/// Preview and VideoSource keep the camera TextureBuffer. CPU I420 soften is
-/// off (lesson 46 / Device3 13:03 80MB GC). Settings softening is the GL
-/// drawer on the local overlay, not a full-res worker readback.
-object CameraCaptureFrameRouter {
-    private val lock = Any()
-    private val softening = VideoAppearanceFrameSoftening()
-    private var pending: VideoFrame? = null
-    private var pendingDownstream: CapturerObserver? = null
-    private var inFlight = false
-    private var thread: HandlerThread? = null
-    private var handler: Handler? = null
-    private var loggedPipeline = false
-
-    fun deliver(
-        frame: VideoFrame,
-        normalizeToUpright: Boolean,
-        allowAppearanceSoftening: Boolean,
-        fanOutLocalPreview: Boolean,
-        downstream: CapturerObserver,
-    ) {
-        val hardwarePreview = AndroidRTCViewSupport.isCamera2PreviewSurfaceAttached()
-        val glSoften =
-            allowAppearanceSoftening &&
-                AndroidCaptureUIPreferenceCache.isVideoAppearanceSofteningEnabled()
-        val soften =
-            AndroidRTCViewSupport.ANDROID_CPU_APPEARANCE_SOFTENING && glSoften
-        if (!loggedPipeline) {
-            loggedPipeline = true
-            val previewKind = when {
-                hardwarePreview -> "Camera2Surface"
-                fanOutLocalPreview && soften -> "I420Softened"
-                fanOutLocalPreview -> "TextureBuffer"
-                else -> "none"
-            }
-            val sendKind = if (soften) "I420Softened" else "TextureBuffer"
-            AndroidRTCViewSupport.logD(
-                "AndroidRTCClient",
-                "Camera capture pipeline revision=" +
-                    AndroidRTCViewSupport.LOCAL_PREVIEW_PIPELINE_REVISION +
-                    " cpuSoften=$soften hardwarePreview=$hardwarePreview " +
-                    "fanOut=$fanOutLocalPreview preview=$previewKind send=$sendKind " +
-                    "glSoften=$glSoften",
-            )
-        }
-        // Soften on the worker. Do not fan the TextureBuffer and toI420 it
-        // on the shared EglBase (lesson 26). Preview gets the softened I420.
-        if (fanOutLocalPreview && !hardwarePreview && !soften) {
-            AndroidRTCViewSupport.deliverLocalPreviewCaptureFrame(frame)
-        }
-        if (soften) {
-            enqueueSoftenAndSend(
-                frame,
-                downstream,
-                fanPreview = fanOutLocalPreview && !hardwarePreview,
-            )
-        } else if (glSoften && frame.buffer is VideoFrame.TextureBuffer) {
-            val egl = AndroidRTCViewSupport.sharedCaptureEglBase()
-            if (egl != null) {
-                SendTextureAppearanceSoftener.deliver(frame, downstream, egl)
-            } else {
-                downstream.onFrameCaptured(frame)
-            }
-        } else {
-            downstream.onFrameCaptured(frame)
-        }
-    }
-
-    /// Drop pending frames only. Do not quit the worker — encoder may still toI420.
-    fun stop() {
-        val dropped: VideoFrame?
-        synchronized(lock) {
-            dropped = pending
-            pending = null
-            pendingDownstream = null
-            pendingFanPreview = false
-            inFlight = false
-            loggedPipeline = false
-            softening.resetDiagnostics()
-        }
-        dropped?.release()
-        SendTextureAppearanceSoftener.stop()
-    }
-
-    /// Quit workers after PeerConnection close/dispose.
-    fun release() {
-        stop()
-        val worker: HandlerThread?
-        synchronized(lock) {
-            worker = thread
-            thread = null
-            handler = null
-        }
-        worker?.quitSafely()
-        SendTextureAppearanceSoftener.release()
-    }
-
-    private var pendingFanPreview = false
-
-    private fun enqueueSoftenAndSend(
-        frame: VideoFrame,
-        downstream: CapturerObserver,
-        fanPreview: Boolean,
-    ) {
-        frame.retain()
-        val posted: Boolean
-        synchronized(lock) {
-            pending?.release()
-            pending = frame
-            pendingDownstream = downstream
-            pendingFanPreview = fanPreview
-            if (inFlight) {
-                posted = false
-            } else {
-                inFlight = true
-                posted = true
-            }
-        }
-        if (posted) {
-            softenHandler().post { drainSoften() }
-        }
-    }
-
-    private fun softenHandler(): Handler {
-        synchronized(lock) {
-            handler?.let { return it }
-            val next = HandlerThread("pqsr-camera-soften")
-            next.start()
-            val created = Handler(next.looper)
-            thread = next
-            handler = created
-            return created
-        }
-    }
-
-    private fun drainSoften() {
-        while (true) {
-            val next: VideoFrame
-            val dest: CapturerObserver
-            val fanPreview: Boolean
-            synchronized(lock) {
-                val pendingFrame = pending
-                val pendingDest = pendingDownstream
-                if (pendingFrame == null || pendingDest == null) {
-                    inFlight = false
-                    return
-                }
-                pending = null
-                pendingDownstream = null
-                fanPreview = pendingFanPreview
-                next = pendingFrame
-                dest = pendingDest
-            }
-            try {
-                val softened = softening.soften(next)
-                val outgoing = softened ?: next
-                if (fanPreview) {
-                    AndroidRTCViewSupport.deliverLocalPreviewCaptureFrame(outgoing)
-                }
-                dest.onFrameCaptured(outgoing)
-                if (softened != null) {
-                    softened.release()
-                }
-            } catch (error: Throwable) {
-                Log.w("AndroidRTCClient", "Appearance softening failed; sending raw frame", error)
-                try {
-                    if (fanPreview) {
-                        AndroidRTCViewSupport.deliverLocalPreviewCaptureFrame(next)
-                    }
-                    dest.onFrameCaptured(next)
-                } catch (_: Throwable) {
-                }
-            } finally {
-                next.release()
-            }
-        }
-    }
-}
-
-/// Latest-frame GL blit of capturer OES onto an RGB TextureBuffer. Encoder stays
-/// TextureBuffer. Dedicated shared-context EglBase — never toI420 into VideoSource
-/// and never makeCurrent on the preview/root EglBase (lessons 26/46/62).
-internal object SendTextureAppearanceSoftener {
-    private val lock = Any()
-    private var thread: HandlerThread? = null
-    private var handler: Handler? = null
-    private var egl: EglBase? = null
+/// Skin-weighted softening of the sent picture, drawn into a texture of its own. It lives on
+/// the capture's GL thread, where its picture is also read.
+internal class AppearanceSoftener {
     private var drawer: AppearanceSoftenGlDrawer? = null
-    private var yuvConverter: YuvConverter? = null
-    private var pending: VideoFrame? = null
-    private var pendingDownstream: CapturerObserver? = null
-    private var inFlight = false
-    @Volatile
-    private var glFailed = false
-    private var fbo = 0
-    private var fboW = 0
-    private var fboH = 0
-    private val freeTextures = ArrayList<Int>()
+    private var frameBuffer = 0
+    private var texture = 0
+    private var width = 0
+    private var height = 0
+    private var hasFailed = false
 
-    fun deliver(frame: VideoFrame, downstream: CapturerObserver, sharedEgl: EglBase) {
-        if (frame.buffer !is VideoFrame.TextureBuffer) {
-            downstream.onFrameCaptured(frame)
-            return
-        }
-        frame.retain()
-        val posted: Boolean
-        synchronized(lock) {
-            pending?.release()
-            pending = frame
-            pendingDownstream = downstream
-            ensureThreadLocked(sharedEgl)
-            if (inFlight) {
-                posted = false
-            } else {
-                inFlight = true
-                posted = true
-            }
-        }
-        if (posted) {
-            handler?.post { drain() }
-        }
-    }
-
-    /// Drop pending frames only. Do not quit the worker — encoder may still toI420.
-    fun stop() {
-        synchronized(lock) {
-            pending?.release()
-            pending = null
-            pendingDownstream = null
-            inFlight = false
-            glFailed = false
-        }
-    }
-
-    /// Quit workers after PeerConnection close/dispose.
-    fun release() {
-        val worker: HandlerThread?
-        val postedHandler: Handler?
-        synchronized(lock) {
-            pending?.release()
-            pending = null
-            pendingDownstream = null
-            inFlight = false
-            glFailed = false
-            postedHandler = handler
-            worker = thread
-            handler = null
-            thread = null
-        }
-        if (postedHandler != null) {
-            val posted = try {
-                postedHandler.post {
-                    releaseGl()
-                    worker?.quitSafely()
-                }
-            } catch (_: RuntimeException) {
-                false
-            }
-            if (!posted) {
-                worker?.quitSafely()
-            }
-        } else {
-            worker?.quitSafely()
-        }
-    }
-
-    private fun ensureThreadLocked(sharedEgl: EglBase) {
-        if (handler != null) return
-        val next = HandlerThread("pqsr-gl-soften")
-        next.start()
-        thread = next
-        handler = Handler(next.looper)
-        handler?.post { ensureGl(sharedEgl) }
-    }
-
-    private fun ensureGl(sharedEgl: EglBase) {
-        if (egl != null) return
-        val created = EglBase.create(sharedEgl.eglBaseContext, EglBase.CONFIG_PIXEL_BUFFER)
+    /// The softened picture, good until the next call. Null when this GPU cannot do it: the
+    /// picture then goes out as it is.
+    fun soften(picture: VideoFrame.TextureBuffer): VideoFrame.TextureBuffer? {
+        if (hasFailed) return null
         try {
-            created.createDummyPbufferSurface()
-        } catch (_: Throwable) {
-            created.createPbufferSurface(1, 1)
+            prepare(picture.width, picture.height)
+            val drawer = drawer ?: AppearanceSoftenGlDrawer().also { drawer = it }
+            val matrix = RendererCommon.convertMatrixFromAndroidGraphicsMatrix(picture.transform)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frameBuffer)
+            drawer.drawOes(picture.textureId, matrix, width, height, 0, 0, width, height)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GlUtil.checkNoGLES2Error("AppearanceSoftener.soften")
+        } catch (error: RuntimeException) {
+            hasFailed = true
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            Log.w("AppearanceSoftener", "Softening failed; sending the camera's picture", error)
+            return null
         }
-        created.makeCurrent()
-        egl = created
-        drawer = AppearanceSoftenGlDrawer()
+        return VideoFrame.TextureBuffer(width, height, texture, false, Matrix()) {}
     }
 
-    private fun drain() {
-        while (true) {
-            val next: VideoFrame
-            val dest: CapturerObserver
-            synchronized(lock) {
-                val pendingFrame = pending
-                val pendingDest = pendingDownstream
-                if (pendingFrame == null || pendingDest == null) {
-                    inFlight = false
-                    return
-                }
-                pending = null
-                pendingDownstream = null
-                next = pendingFrame
-                dest = pendingDest
-            }
-            try {
-                val softened = blit(next)
-                dest.onFrameCaptured(softened ?: next)
-                softened?.release()
-            } catch (error: Throwable) {
-                val firstFailure: Boolean
-                synchronized(lock) {
-                    firstFailure = !glFailed
-                    glFailed = true
-                }
-                if (firstFailure) {
-                    Log.w("AndroidRTCClient", "GL appearance softening failed; sending raw TextureBuffer", error)
-                }
-                try {
-                    dest.onFrameCaptured(next)
-                } catch (_: Throwable) {
-                }
-            } finally {
-                next.release()
-            }
+    private fun prepare(width: Int, height: Int) {
+        if (texture != 0 && this.width == width && this.height == height) return
+        this.width = width
+        this.height = height
+        if (texture == 0) {
+            texture = GlUtil.createTexture(GLES20.GL_TEXTURE_2D)
+            val ids = IntArray(1)
+            GLES20.glGenFramebuffers(1, ids, 0)
+            frameBuffer = ids[0]
         }
-    }
-
-    private fun blit(frame: VideoFrame): VideoFrame? {
-        if (glFailed) return null
-        val src = frame.buffer as? VideoFrame.TextureBuffer ?: return null
-        val gl = egl ?: return null
-        val draw = drawer ?: return null
-        gl.makeCurrent()
-        val width = src.width
-        val height = src.height
-        if (width <= 0 || height <= 0) return null
-        ensureFbo(width, height)
-        val texId = acquireTexture(width, height)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_COLOR_ATTACHMENT0,
-            GLES20.GL_TEXTURE_2D,
-            texId,
-            0,
-        )
-        val texMatrix = RendererCommon.convertMatrixFromAndroidGraphicsMatrix(src.transformMatrix)
-        when (src.type) {
-            VideoFrame.TextureBuffer.Type.OES ->
-                draw.drawOes(src.textureId, texMatrix, width, height, 0, 0, width, height)
-            VideoFrame.TextureBuffer.Type.RGB ->
-                draw.drawRgb(src.textureId, texMatrix, width, height, 0, 0, width, height)
-        }
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        GlUtil.checkNoGLES2Error("SendTextureAppearanceSoftener.blit")
-        val buffer = SoftenedRgbTextureBuffer(
-            width = width,
-            height = height,
-            unscaledWidth = width,
-            unscaledHeight = height,
-            textureId = texId,
-            transform = Matrix(),
-            handler = handler ?: return null,
-            yuvConverter = yuvConverter ?: YuvConverter().also { yuvConverter = it },
-            onUnref = { recycleTexture(texId) },
-        )
-        return VideoFrame(buffer, frame.rotation, frame.timestampNs)
-    }
-
-    private fun ensureFbo(width: Int, height: Int) {
-        if (fbo != 0 && fboW == width && fboH == height) return
-        if (fbo != 0) {
-            GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
-            fbo = 0
-        }
-        for (id in freeTextures) {
-            GLES20.glDeleteTextures(1, intArrayOf(id), 0)
-        }
-        freeTextures.clear()
-        val fbos = IntArray(1)
-        GLES20.glGenFramebuffers(1, fbos, 0)
-        fbo = fbos[0]
-        fboW = width
-        fboH = height
-    }
-
-    private fun acquireTexture(width: Int, height: Int): Int {
-        if (freeTextures.isNotEmpty()) {
-            return freeTextures.removeAt(freeTextures.size - 1)
-        }
-        val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
-        val tex = ids[0]
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
         GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D,
-            0,
-            GLES20.GL_RGBA,
-            width,
-            height,
-            0,
-            GLES20.GL_RGBA,
-            GLES20.GL_UNSIGNED_BYTE,
-            null,
-        )
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-        return tex
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frameBuffer)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture, 0)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
 
-    private fun recycleTexture(textureId: Int) {
-        val glHandler = handler
-        if (glHandler == null || !glHandler.looper.thread.isAlive) {
-            return
-        }
-        try {
-            glHandler.post {
-                synchronized(lock) {
-                    if (handler == null) {
-                        GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
-                    } else {
-                        freeTextures.add(textureId)
-                    }
-                }
-            }
-        } catch (_: RuntimeException) {
-        }
-    }
-
-    private fun releaseGl() {
-        try {
-            egl?.makeCurrent()
-            if (fbo != 0) {
-                GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
-                fbo = 0
-            }
-            for (id in freeTextures) {
-                GLES20.glDeleteTextures(1, intArrayOf(id), 0)
-            }
-            freeTextures.clear()
-            drawer?.release()
-            drawer = null
-            yuvConverter?.release()
-            yuvConverter = null
-            egl?.release()
-        } catch (_: Throwable) {
-        }
-        egl = null
-        fboW = 0
-        fboH = 0
-    }
-}
-
-private class SoftenedRgbTextureBuffer(
-    private val width: Int,
-    private val height: Int,
-    private val unscaledWidth: Int,
-    private val unscaledHeight: Int,
-    private val textureId: Int,
-    private val transform: Matrix,
-    private val handler: Handler,
-    private val yuvConverter: YuvConverter,
-    private val onUnref: () -> Unit,
-) : VideoFrame.TextureBuffer {
-    private val refCount = AtomicInteger(1)
-
-    override fun getWidth(): Int = width
-    override fun getHeight(): Int = height
-    override fun getUnscaledWidth(): Int = unscaledWidth
-    override fun getUnscaledHeight(): Int = unscaledHeight
-    override fun getTextureId(): Int = textureId
-    override fun getType(): VideoFrame.TextureBuffer.Type = VideoFrame.TextureBuffer.Type.RGB
-    override fun getTransformMatrix(): Matrix = Matrix(transform)
-
-    override fun retain() {
-        refCount.incrementAndGet()
-    }
-
-    override fun release() {
-        if (refCount.decrementAndGet() == 0) {
-            onUnref()
-        }
-    }
-
-    override fun applyTransformMatrix(
-        transformMatrix: Matrix,
-        newWidth: Int,
-        newHeight: Int,
-    ): VideoFrame.TextureBuffer {
-        retain()
-        val next = Matrix(transform)
-        next.preConcat(transformMatrix)
-        return SoftenedRgbTextureBuffer(
-            width = newWidth,
-            height = newHeight,
-            unscaledWidth = newWidth,
-            unscaledHeight = newHeight,
-            textureId = textureId,
-            transform = next,
-            handler = handler,
-            yuvConverter = yuvConverter,
-            onUnref = { release() },
-        )
-    }
-
-    override fun toI420(): VideoFrame.I420Buffer? {
-        // Hangup toI420 must not latch.await a dead Handler. stopCapture used
-        // to quit pqsr-gl-soften while the encoder still held this buffer;
-        // Handler.post then failed and latch.await blocked nativeClose (ANR).
-        val looper = handler.looper
-        val worker = looper.thread
-        if (!worker.isAlive) {
-            return null
-        }
-        if (Looper.myLooper() == looper) {
-            return convertOrNull()
-        }
-        val latch = CountDownLatch(1)
-        val result = arrayOfNulls<VideoFrame.I420Buffer>(1)
-        val posted = try {
-            handler.post {
-                try {
-                    result[0] = convertOrNull()
-                } finally {
-                    latch.countDown()
-                }
-            }
-        } catch (_: RuntimeException) {
-            false
-        }
-        if (!posted) {
-            return null
-        }
-        return try {
-            if (latch.await(200, TimeUnit.MILLISECONDS)) {
-                result[0]
-            } else {
-                null
-            }
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            null
-        }
-    }
-
-    private fun convertOrNull(): VideoFrame.I420Buffer? {
-        return try {
-            yuvConverter.convert(this)
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    override fun cropAndScale(
-        cropX: Int,
-        cropY: Int,
-        cropWidth: Int,
-        cropHeight: Int,
-        scaleWidth: Int,
-        scaleHeight: Int,
-    ): VideoFrame.Buffer {
-        val cropAndScaleMatrix = Matrix()
-        val cropYFromBottom = height - (cropY + cropHeight)
-        cropAndScaleMatrix.preTranslate(
-            cropX / width.toFloat(),
-            cropYFromBottom / height.toFloat(),
-        )
-        cropAndScaleMatrix.preScale(
-            cropWidth / width.toFloat(),
-            cropHeight / height.toFloat(),
-        )
-        return applyTransformMatrix(cropAndScaleMatrix, scaleWidth, scaleHeight)
+    fun release() {
+        drawer?.release()
+        drawer = null
+        if (texture == 0) return
+        GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
+        GLES20.glDeleteFramebuffers(1, intArrayOf(frameBuffer), 0)
+        texture = 0
+        frameBuffer = 0
     }
 }
 
@@ -1213,7 +265,7 @@ private object AppearanceSoftenShader {
 
     fun create(kind: Kind): RoundedRectGlDrawer.ShaderProgram {
         // Keep rounded=true so uRadiusPx / uViewportOrigin stay live. Drivers
-        // strip unused uniforms; WebRTC GlShader.getUniformLocation then throws
+        // strip unused uniforms; GlShader.getUniformLocation then throws
         // and the send path retried compile+log every frame (Device3 10:28).
         val shader = GlShader(VERTEX, fragmentSource(kind, rounded = true))
         shader.useProgram()
@@ -1357,19 +409,7 @@ private object AppearanceSoftenShader {
 }
 
 internal object AndroidRemoteVideoTrackAttachPolicy {
-    fun tracksShareEffectiveSource(lhs: RTCVideoTrack, rhs: RTCVideoTrack): Boolean {
-        if (lhs.platformTrack === rhs.platformTrack) return true
-        if (!AndroidRTCViewSupport.isLiveVideoTrack(lhs) || !AndroidRTCViewSupport.isLiveVideoTrack(rhs)) {
-            return false
-        }
-        val leftId = lhs.platformTrack.id()?.trim().orEmpty()
-        val rightId = rhs.platformTrack.id()?.trim().orEmpty()
-        return leftId.isNotEmpty() && leftId == rightId
-    }
-
-    fun tracksShareRendererSinkSource(lhs: RTCVideoTrack, rhs: RTCVideoTrack): Boolean {
-        return lhs.platformTrack === rhs.platformTrack
-    }
+    fun tracksShareRendererSinkSource(lhs: AndroidVideoTrack, rhs: AndroidVideoTrack): Boolean = lhs === rhs
 }
 
 internal object AndroidRendererLayoutPolicy {
@@ -2056,46 +1096,16 @@ class CustomSurfaceViewRenderer : SurfaceViewRenderer {
             super.onFrame(frame)
             return
         }
-        // EglRenderer already applies VideoFrame.rotation in GL. Do not
-        // toI420 + I420Rotate on the render path (lesson 26 / Device3 GC).
-        val corrected = VideoFrame(frame.buffer, rot, frame.timestampNs)
-        super.onFrame(corrected)
-        corrected.release()
+        super.onFrame(VideoFrame(frame.buffer, rot, frame.timestampNs))
     }
 }
 
 object AndroidRTCViewSupport {
-    /// Camera2 `startCapture(..., fps)` picks the closest AE range. Requesting 15
-    /// locks Device3 to `[15.0:15.0]` (06:11:09: LocalPreview 60/0/60 at 15.0,
-    /// `Camera fps: 15`). 30 selects `[15.0:30.0]`. WebRTC then prefers a low
-    /// min so AE can float (06:51: Camera 17–26). Own the request here, then
-    /// `lockOpenedCamera2ToFixedFpsIfNeeded` forces `[30:30]` on first frame.
     const val LOCAL_CAMERA_CAPTURE_FPS = 30
 
-    /// Device3 16:20 (pid 1303): TextureBuffer + shared EglBase rendered
-    /// 120/0/120 at 30.0 in ~500 µs and still looked skippy. The PiP was a
-    /// TextureView over a full-screen remote SurfaceView hole-punch. Bump
-    /// when the local capture / preview pipeline changes.
-    const val LOCAL_PREVIEW_PIPELINE_REVISION = "2026-09-20-b"
-
-    /// Device3 09:49: `Attached Camera2 preview surface 1280x720` then 90° /
-    /// smaller PiP; camera floated 13–26 fps; LocalPreview EGL 0 frames; GC
-    /// still ~2.8M objects / 3s. Do not bind the TextureView as a Camera2
-    /// output again without a proven transform + fill.
-    const val USE_CAMERA2_PREVIEW_SURFACE = false
-
-    /// Device3 13:03 pid 27401: CPU soften at 1280×720 dumped ~3M objects /
-    /// 80MB every ~7s and the UI skipped 30–46 frames. Settings softening is
-    /// honored in `RoundedRectGlDrawer` at overlay resolution. Do not send
-    /// I420 into VideoSource (lesson 46).
-    const val ANDROID_CPU_APPEARANCE_SOFTENING = false
-
+    /// The context the shown pictures' textures come from.
     @Volatile
     private var sharedCaptureEglBase: EglBase? = null
-
-    fun rememberSharedCaptureEglBase(egl: EglBase) {
-        sharedCaptureEglBase = egl
-    }
 
     fun sharedCaptureEglBase(): EglBase? = sharedCaptureEglBase
 
@@ -2121,484 +1131,11 @@ object AndroidRTCViewSupport {
         return verboseNativeLogsEnabled()
     }
 
-    /// Factory RED / TWCC overflow / Unified Plan offerToReceive are not call
-    /// bugs (Device3 11:40–11:42: `video/red/90000` with no apt, then
-    /// `transport_feedback.cc Delta value too large` at ~20 Hz). Keep
-    /// LS_WARNING for real warnings; drop this known-benign set.
-    fun isBenignWebRtcWarning(message: String): Boolean {
-        return message.contains("RED codec with no associated codecs")
-            || message.contains("Delta value too large")
-            || message.contains("Factory produced duplicate codecs")
-            || message.contains("offer_to_receive_audio is not supported")
-            || message.contains("offer_to_receive_video is not supported")
-            || message.contains("Frame has bad render timing")
-            || message.contains("Resetting jitter estimator")
-            || message.contains("Frame scheduled out of order")
-            || message.contains("no receive stream for SSRC")
-            || message.contains("OnPeriodicRttUpdate: Timeout")
-    }
-
-    fun peerConnectionInitializationOptions(
-        app: android.content.Context,
-    ): PeerConnectionFactory.InitializationOptions {
-        return PeerConnectionFactory.InitializationOptions
-            .builder(app)
-            .setEnableInternalTracer(false)
-            .setFieldTrials("WebRTC-H264HighProfile/Enabled/")
-            .setInjectableLogger(
-                { message, severity, tag ->
-                    when (severity) {
-                        Logging.Severity.LS_ERROR -> Log.e(tag, message)
-                        Logging.Severity.LS_WARNING -> {
-                            if (!isBenignWebRtcWarning(message)) {
-                                Log.w(tag, message)
-                            }
-                        }
-                        else -> Unit
-                    }
-                },
-                Logging.Severity.LS_WARNING,
-            )
-            .createInitializationOptions()
-    }
-
-    @Volatile
-    private var openedCameraCapturer: CameraVideoCapturer? = null
-
-    @Volatile
-    private var lockedOpenedCamera2Fps = false
-
-    @Volatile
-    private var camera2PreviewAttached = false
-
-    @Volatile
-    private var camera2OutputGeneration = 0
-
-    @Volatile
-    private var camera2SessionNeedsWebrtcOnlyRestore = false
-
-    @Volatile
-    private var openedPreviewRenderer: LocalPreviewTextureRenderer? = null
-
-    @Volatile
-    private var openedPreviewTexture: SurfaceTexture? = null
-
-    @Volatile
-    private var openedPreviewSurface: Surface? = null
-
-    @Volatile
-    private var openedCaptureWidth = 1280
-
-    @Volatile
-    private var openedCaptureHeight = 720
-
-    private var previewBufferWidth = 0
-    private var previewBufferHeight = 0
-    private var previewSensorOrientation = 0
-    private var previewFrontFacing = true
-
     private val rendererFirstFrameCallbacks = WeakHashMap<SurfaceViewRenderer, () -> Unit>()
     private val rendererFirstFrameHandlerGenerations = WeakHashMap<SurfaceViewRenderer, Int>()
     private val rendererFirstFrameHandlers = WeakHashMap<SurfaceViewRenderer, (Int) -> Unit>()
 
-    fun startLocalCameraCapture(
-        capturer: CameraVideoCapturer,
-        width: Int,
-        height: Int,
-    ) {
-        val fps = LOCAL_CAMERA_CAPTURE_FPS
-        openedCameraCapturer = capturer
-        openedCaptureWidth = width
-        openedCaptureHeight = height
-        lockedOpenedCamera2Fps = false
-        camera2PreviewAttached = false
-        camera2OutputGeneration += 1
-        openedPreviewSurface?.release()
-        openedPreviewSurface = null
-        AndroidRTCViewSupport.logD("AndroidRTCClient", "Starting camera capture: ${width}x${height}@${fps}fps")
-        capturer.startCapture(width, height, fps)
-    }
-
-    fun clearOpenedCameraCapturer() {
-        camera2OutputGeneration += 1
-        openedCameraCapturer = null
-        lockedOpenedCamera2Fps = false
-        camera2PreviewAttached = false
-        camera2SessionNeedsWebrtcOnlyRestore = false
-        openedPreviewSurface?.release()
-        openedPreviewSurface = null
-        CameraCaptureFrameRouter.stop()
-    }
-
-    fun releaseCaptureFrameRouter() {
-        CameraCaptureFrameRouter.release()
-    }
-
-    fun isCamera2PreviewSurfaceAttached(): Boolean = camera2PreviewAttached
-
-    fun registerLocalPreviewRenderer(renderer: LocalPreviewTextureRenderer) {
-        openedPreviewRenderer = renderer
-    }
-
-    fun registerLocalPreviewCameraSurface(
-        renderer: LocalPreviewTextureRenderer,
-        texture: SurfaceTexture,
-    ) {
-        if (!USE_CAMERA2_PREVIEW_SURFACE) return
-        openedPreviewRenderer = renderer
-        openedPreviewTexture = texture
-        applyOpenedCamera2OutputsIfNeeded()
-    }
-
-    fun unregisterLocalPreviewCameraSurface(renderer: LocalPreviewTextureRenderer) {
-        if (openedPreviewRenderer !== renderer) return
-        val wasAttached = camera2PreviewAttached
-        camera2PreviewAttached = false
-        openedPreviewTexture = null
-        openedPreviewSurface?.release()
-        openedPreviewSurface = null
-        openedPreviewRenderer = null
-        if (wasAttached && openedCameraCapturer != null) {
-            camera2SessionNeedsWebrtcOnlyRestore = true
-            lockedOpenedCamera2Fps = false
-            applyOpenedCamera2OutputsIfNeeded()
-        }
-    }
-
-    fun attachOpenedCamera2PreviewSurfaceIfNeeded() {
-        applyOpenedCamera2OutputsIfNeeded()
-    }
-
-    /// WebRTC `getClosestSupportedFramerateRange` prefers a low min (lighting
-    /// headroom), so Device3's `[15.0:30.0]` never holds 30. After the session
-    /// exists, rewrite the repeating request to `[30:30]`. When the TextureView
-    /// SurfaceTexture is ready, recreate the session with that surface as a
-    /// second Camera2 output (Apple `AVCaptureVideoPreviewLayer` equivalent).
-    fun lockOpenedCamera2ToFixedFpsIfNeeded() {
-        applyOpenedCamera2OutputsIfNeeded()
-    }
-
-    private fun applyOpenedCamera2OutputsIfNeeded() {
-        val capturer = openedCameraCapturer ?: return
-        try {
-            val sessionField = declaredFieldOnHierarchy(capturer.javaClass, "currentSession")
-                ?: return
-            sessionField.isAccessible = true
-            val session = sessionField.get(capturer) ?: return
-            if (session.javaClass.name != "org.webrtc.Camera2Session") return
-            val handlerField = session.javaClass.getDeclaredField("cameraThreadHandler")
-            handlerField.isAccessible = true
-            val cameraHandler = handlerField.get(session) as? Handler
-            val apply = Runnable { applyOpenedCamera2OutputsOnCameraThread(session) }
-            if (cameraHandler != null) {
-                cameraHandler.post(apply)
-            } else {
-                apply.run()
-            }
-        } catch (error: Throwable) {
-            Log.w("AndroidRTCClient", "Unable to apply Camera2 session outputs", error)
-        }
-    }
-
-    private fun declaredFieldOnHierarchy(type: Class<*>, name: String): java.lang.reflect.Field? {
-        var current: Class<*>? = type
-        while (current != null) {
-            try {
-                return current.getDeclaredField(name)
-            } catch (_: NoSuchFieldException) {
-                current = current.superclass
-            }
-        }
-        return null
-    }
-
-    private fun applyOpenedCamera2OutputsOnCameraThread(session: Any) {
-        val wantPreview =
-            USE_CAMERA2_PREVIEW_SURFACE &&
-                openedPreviewTexture != null &&
-                !camera2PreviewAttached
-        val restoreWebrtcOnly = camera2SessionNeedsWebrtcOnlyRestore
-        camera2SessionNeedsWebrtcOnlyRestore = false
-        val wantFps = !lockedOpenedCamera2Fps
-        AndroidRTCViewSupport.logD(
-            "AndroidRTCClient",
-            "applyOpenedCamera2Outputs revision=$LOCAL_PREVIEW_PIPELINE_REVISION " +
-                "wantPreview=$wantPreview hasTexture=${openedPreviewTexture != null} " +
-                "previewAttached=$camera2PreviewAttached wantFps=$wantFps restoreWebrtcOnly=$restoreWebrtcOnly",
-        )
-        if (!wantPreview && !restoreWebrtcOnly && !wantFps) {
-            postToMainThread { applyLocalPreviewCamera2Transform() }
-            return
-        }
-        if (wantPreview || restoreWebrtcOnly) {
-            recreateOpenedCamera2Session(session, includePreview = wantPreview)
-            return
-        }
-        applyFixedFpsRangeOnCameraThread(session)
-    }
-
-    private fun recreateOpenedCamera2Session(session: Any, includePreview: Boolean) {
-        val generation = camera2OutputGeneration
-        try {
-            val deviceField = session.javaClass.getDeclaredField("cameraDevice")
-            val surfaceField = session.javaClass.getDeclaredField("surface")
-            val captureField = session.javaClass.getDeclaredField("captureSession")
-            val characteristicsField = session.javaClass.getDeclaredField("cameraCharacteristics")
-            deviceField.isAccessible = true
-            surfaceField.isAccessible = true
-            captureField.isAccessible = true
-            characteristicsField.isAccessible = true
-            val device = deviceField.get(session) as? CameraDevice ?: return
-            val webrtcSurface = surfaceField.get(session) as? Surface ?: return
-            val characteristics = characteristicsField.get(session) as? CameraCharacteristics
-            val handlerField = session.javaClass.getDeclaredField("cameraThreadHandler")
-            handlerField.isAccessible = true
-            val cameraHandler = handlerField.get(session) as? Handler
-
-            val (bufferWidth, bufferHeight) = camera2CaptureSize(session)
-            previewBufferWidth = bufferWidth
-            previewBufferHeight = bufferHeight
-            previewSensorOrientation = camera2IntField(session, "cameraOrientation")
-                ?: characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION)
-                ?: 0
-            previewFrontFacing = camera2BooleanField(session, "isCameraFrontFacing")
-                ?: (characteristics?.get(CameraCharacteristics.LENS_FACING)
-                    == CameraCharacteristics.LENS_FACING_FRONT)
-
-            val outputs = mutableListOf(webrtcSurface)
-            var previewSurface: Surface? = null
-            val previewTexture = if (includePreview) openedPreviewTexture else null
-            if (previewTexture != null) {
-                previewTexture.setDefaultBufferSize(bufferWidth, bufferHeight)
-                val created = Surface(previewTexture)
-                if (created.isValid) {
-                    previewSurface = created
-                    outputs.add(created)
-                } else {
-                    created.release()
-                }
-            }
-
-            val callback = object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(newSession: CameraCaptureSession) {
-                    if (generation != camera2OutputGeneration) {
-                        previewSurface?.release()
-                        return
-                    }
-                    try {
-                        captureField.set(session, newSession)
-                        openedPreviewSurface?.let { previous ->
-                            if (previous !== previewSurface) {
-                                previous.release()
-                            }
-                        }
-                        openedPreviewSurface = previewSurface
-                        startRepeatingOnCameraSession(
-                            session = session,
-                            captureSession = newSession,
-                            extraPreview = previewSurface,
-                        )
-                        lockedOpenedCamera2Fps = true
-                        camera2PreviewAttached = previewSurface != null
-                        if (previewSurface != null) {
-                            AndroidRTCViewSupport.logD(
-                                "AndroidRTCClient",
-                                "Attached Camera2 preview surface ${bufferWidth}x${bufferHeight}",
-                            )
-                            AndroidRTCViewSupport.logD(
-                                "AndroidRTCClient",
-                                "Locked Camera2 AE fps range to [$LOCAL_CAMERA_CAPTURE_FPS:$LOCAL_CAMERA_CAPTURE_FPS]",
-                            )
-                            val renderer = openedPreviewRenderer
-                            postToMainThread {
-                                renderer?.markCamera2PreviewAttached()
-                            }
-                        } else {
-                            AndroidRTCViewSupport.logD(
-                                "AndroidRTCClient",
-                                "Locked Camera2 AE fps range to [$LOCAL_CAMERA_CAPTURE_FPS:$LOCAL_CAMERA_CAPTURE_FPS]",
-                            )
-                        }
-                    } catch (error: Throwable) {
-                        previewSurface?.release()
-                        openedPreviewSurface = null
-                        camera2PreviewAttached = false
-                        Log.w("AndroidRTCClient", "Failed to start Camera2 outputs", error)
-                        fallbackLocalPreviewToEglI420()
-                    }
-                }
-
-                override fun onConfigureFailed(newSession: CameraCaptureSession) {
-                    previewSurface?.release()
-                    if (generation != camera2OutputGeneration) return
-                    openedPreviewSurface = null
-                    camera2PreviewAttached = false
-                    Log.w(
-                        "AndroidRTCClient",
-                        "Failed to attach Camera2 preview surface; using I420 TextureView",
-                    )
-                    if (includePreview) {
-                        recreateOpenedCamera2Session(session, includePreview = false)
-                    }
-                    fallbackLocalPreviewToEglI420()
-                }
-            }
-            if (cameraHandler != null) {
-                device.createCaptureSession(outputs, callback, cameraHandler)
-            } else {
-                device.createCaptureSession(outputs, callback, null)
-            }
-        } catch (error: Throwable) {
-            Log.w("AndroidRTCClient", "Failed to recreate Camera2 session", error)
-            if (includePreview) {
-                try {
-                    applyFixedFpsRangeOnCameraThread(session)
-                } catch (_: Throwable) {
-                }
-            }
-            fallbackLocalPreviewToEglI420()
-        }
-    }
-
-    private fun fallbackLocalPreviewToEglI420() {
-        camera2PreviewAttached = false
-        val renderer = openedPreviewRenderer
-        postToMainThread {
-            renderer?.initializeEglFallback()
-        }
-    }
-
-    private fun camera2CaptureSize(session: Any): Pair<Int, Int> {
-        return try {
-            val formatField = session.javaClass.getDeclaredField("captureFormat")
-            formatField.isAccessible = true
-            val format = formatField.get(session)
-            if (format != null) {
-                val widthField = format.javaClass.getField("width")
-                val heightField = format.javaClass.getField("height")
-                Pair(widthField.getInt(format), heightField.getInt(format))
-            } else {
-                Pair(openedCaptureWidth, openedCaptureHeight)
-            }
-        } catch (_: Throwable) {
-            Pair(openedCaptureWidth, openedCaptureHeight)
-        }
-    }
-
-    private fun camera2IntField(session: Any, name: String): Int? {
-        return try {
-            val field = session.javaClass.getDeclaredField(name)
-            field.isAccessible = true
-            field.getInt(session)
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun camera2BooleanField(session: Any, name: String): Boolean? {
-        return try {
-            val field = session.javaClass.getDeclaredField(name)
-            field.isAccessible = true
-            field.getBoolean(session)
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    fun applyLocalPreviewCamera2Transform() {
-        val view = openedPreviewRenderer ?: return
-        if (!camera2PreviewAttached) return
-        if (previewBufferWidth <= 0 || previewBufferHeight <= 0) return
-        val viewWidth = view.width
-        val viewHeight = view.height
-        if (viewWidth <= 0 || viewHeight <= 0) return
-        val displayRotation = view.display?.rotation ?: Surface.ROTATION_0
-        val displayDegrees = when (displayRotation) {
-            Surface.ROTATION_90 -> 90
-            Surface.ROTATION_180 -> 180
-            Surface.ROTATION_270 -> 270
-            else -> 0
-        }
-        val rotation = if (previewFrontFacing) {
-            (previewSensorOrientation + displayDegrees) % 360
-        } else {
-            (previewSensorOrientation - displayDegrees + 360) % 360
-        }
-        val bufferW = previewBufferWidth.toFloat()
-        val bufferH = previewBufferHeight.toFloat()
-        val swapped = rotation == 90 || rotation == 270
-        val srcW = if (swapped) bufferH else bufferW
-        val srcH = if (swapped) bufferW else bufferH
-        val scale = max(viewWidth / srcW, viewHeight / srcH)
-        val centerX = viewWidth / 2f
-        val centerY = viewHeight / 2f
-        val matrix = Matrix()
-        matrix.setTranslate(-bufferW / 2f, -bufferH / 2f)
-        matrix.postRotate(rotation.toFloat())
-        if (view.currentMirror() && previewFrontFacing) {
-            matrix.postScale(-1f, 1f)
-        }
-        matrix.postScale(scale, scale)
-        matrix.postTranslate(centerX, centerY)
-        view.setTransform(matrix)
-    }
-
-    private fun applyFixedFpsRangeOnCameraThread(session: Any) {
-        if (lockedOpenedCamera2Fps && !camera2SessionNeedsWebrtcOnlyRestore) return
-        try {
-            val deviceField = session.javaClass.getDeclaredField("cameraDevice")
-            val surfaceField = session.javaClass.getDeclaredField("surface")
-            val captureField = session.javaClass.getDeclaredField("captureSession")
-            deviceField.isAccessible = true
-            surfaceField.isAccessible = true
-            captureField.isAccessible = true
-            val captureSession = captureField.get(session) as? CameraCaptureSession ?: return
-            startRepeatingOnCameraSession(
-                session = session,
-                captureSession = captureSession,
-                extraPreview = null,
-            )
-            lockedOpenedCamera2Fps = true
-            AndroidRTCViewSupport.logD(
-                "AndroidRTCClient",
-                "Locked Camera2 AE fps range to [$LOCAL_CAMERA_CAPTURE_FPS:$LOCAL_CAMERA_CAPTURE_FPS]",
-            )
-        } catch (error: Throwable) {
-            Log.w("AndroidRTCClient", "Failed to lock Camera2 AE fps range", error)
-        }
-    }
-
-    private fun startRepeatingOnCameraSession(
-        session: Any,
-        captureSession: CameraCaptureSession,
-        extraPreview: Surface?,
-    ) {
-        val deviceField = session.javaClass.getDeclaredField("cameraDevice")
-        val surfaceField = session.javaClass.getDeclaredField("surface")
-        val characteristicsField = session.javaClass.getDeclaredField("cameraCharacteristics")
-        deviceField.isAccessible = true
-        surfaceField.isAccessible = true
-        characteristicsField.isAccessible = true
-        val device = deviceField.get(session) as? CameraDevice
-            ?: throw IllegalStateException("cameraDevice missing")
-        val webrtcSurface = surfaceField.get(session) as? Surface
-            ?: throw IllegalStateException("webrtc surface missing")
-        val characteristics = characteristicsField.get(session) as? CameraCharacteristics
-        val fps = LOCAL_CAMERA_CAPTURE_FPS
-        val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD)
-        builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(fps, fps))
-        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-        builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
-        applyCamera2Stabilization(builder, characteristics)
-        applyCamera2Focus(builder, characteristics)
-        builder.addTarget(webrtcSurface)
-        if (extraPreview != null) {
-            builder.addTarget(extraPreview)
-        }
-        captureSession.setRepeatingRequest(builder.build(), null, null)
-    }
-
-    private fun applyCamera2Stabilization(
+    fun applyCamera2Stabilization(
         builder: CaptureRequest.Builder,
         characteristics: CameraCharacteristics?,
     ) {
@@ -2631,7 +1168,7 @@ object AndroidRTCViewSupport {
         }
     }
 
-    private fun applyCamera2Focus(
+    fun applyCamera2Focus(
         builder: CaptureRequest.Builder,
         characteristics: CameraCharacteristics?,
     ) {
@@ -2758,48 +1295,17 @@ object AndroidRTCViewSupport {
         }
     }
 
-    fun isLiveVideoTrack(track: RTCVideoTrack): Boolean {
-        return try {
-            track.platformTrack.state() == MediaStreamTrack.State.LIVE
-        } catch (_: IllegalStateException) {
-            false
-        }
+    fun isLiveVideoTrack(track: AndroidVideoTrack): Boolean = track.views.isLive
+
+    fun trackIdIfAvailable(track: AndroidVideoTrack): String? = track.trackId
+
+    fun addTrackSink(track: AndroidVideoTrack, sink: VideoSink, logTag: String, message: String): Boolean {
+        track.views.add(sink)
+        logD(logTag, message)
+        return true
     }
 
-    fun trackIdIfAvailable(track: RTCVideoTrack): String? {
-        return try {
-            track.platformTrack.id()
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    fun trackIdIfAvailable(track: RTCAudioTrack): String? {
-        return try {
-            track.platformTrack.id()
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    fun addTrackSink(track: RTCVideoTrack, sink: VideoSink, logTag: String, message: String): Boolean {
-        return try {
-            track.platformTrack.addSink(sink)
-            AndroidRTCViewSupport.logD(logTag, message)
-            true
-        } catch (e: IllegalStateException) {
-            Log.w(logTag, "Attempted to attach disposed track: ${e.message}")
-            false
-        }
-    }
-
-    fun removeTrackSink(track: RTCVideoTrack, sink: VideoSink) {
-        try {
-            track.platformTrack.removeSink(sink)
-        } catch (_: IllegalStateException) {
-            // Ignore receivers that were already detached or disposed during renegotiation.
-        }
-    }
+    fun removeTrackSink(track: AndroidVideoTrack, sink: VideoSink) = track.views.remove(sink)
 
     fun configureRenderer(
         renderer: SurfaceViewRenderer,
@@ -2832,7 +1338,7 @@ object AndroidRTCViewSupport {
         val handlerGeneration = synchronized(rendererFirstFrameHandlerGenerations) {
             rendererFirstFrameHandlerGenerations[renderer] ?: 0
         }
-        rememberSharedCaptureEglBase(eglBase)
+        sharedCaptureEglBase = eglBase
         renderer.init(
             eglBase.eglBaseContext,
             object : RendererCommon.RendererEvents {
@@ -3815,9 +2321,9 @@ object AndroidRTCViewSupport {
         return synchronized(localPreviewHosts) { localPreviewHosts[previewView] }
     }
 
-    /// Local PiP sinks that receive camera frames before VideoSource adaptation.
+    /// Local PiP sinks that receive camera frames before sender limits.
     /// Binding preview to the send `VideoTrack` inherits encoder fps (Device3: 7 fps
-    /// received / 0 dropped while CameraStatistics stayed at 15).
+    /// received / 0 dropped while the camera stayed at 15).
     private val localPreviewCaptureSinks =
         java.util.Collections.synchronizedMap(WeakHashMap<VideoSink, Boolean>())
 
@@ -3864,7 +2370,7 @@ object AndroidRTCViewSupport {
         eglBase: EglBase,
         mirror: Boolean,
     ) {
-        rememberSharedCaptureEglBase(eglBase)
+        sharedCaptureEglBase = eglBase
         previewView.initialize(eglBase, mirror)
     }
 
@@ -3955,576 +2461,8 @@ object AndroidRTCViewSupport {
         }
     }
 
-    fun safeReleaseRenderer(
-        renderer: SurfaceViewRenderer,
-        @Suppress("UNUSED_PARAMETER") eglBase: EglBase?,
-    ) {
-        // Always release. EglRenderer's 4s stats thread keeps logging until release(),
-        // even after the shared EglBase is already gone. releaseRenderer swallows GL errors.
-        releaseRenderer(renderer, "AndroidRTCClient")
-    }
-
     fun logSurfaceRendererInitFailure() {
         Log.e("AndroidRTCClient", "Surface renderer init failed; keeping Compose alive")
-    }
-}
-
-class AndroidFrameCryptorSupport {
-    private var keyProvider: FrameCryptorKeyProvider? = null
-    private var generation: Long = 0
-    // Session-lifetime: installed once by RTCSession init, so disposeAll() must keep them.
-    var videoReceiverFrameCryptorReadyHandler: ((String) -> Unit)? = null
-    // H1: forwards (tag, participantId, stateDescription) so decrypt failures surface as events.
-    var frameCryptorStateHandler: ((String, String, String) -> Unit)? = null
-
-    private var videoSenderCryptor: FrameCryptor? = null
-    private var audioSenderCryptor: FrameCryptor? = null
-    private var screenSenderCryptor: FrameCryptor? = null
-
-    private var videoReceiverCryptor: FrameCryptor? = null
-    private var audioReceiverCryptor: FrameCryptor? = null
-    private var screenReceiverCryptor: FrameCryptor? = null
-    private val videoReceiverCryptorsByParticipantId = mutableMapOf<String, FrameCryptor>()
-    private val audioReceiverCryptorsByParticipantId = mutableMapOf<String, FrameCryptor>()
-    private val screenReceiverCryptorsByParticipantId = mutableMapOf<String, FrameCryptor>()
-    private val videoReceiverKeysByParticipantId = mutableMapOf<String, String>()
-    private val audioReceiverKeysByParticipantId = mutableMapOf<String, String>()
-    private val screenReceiverKeysByParticipantId = mutableMapOf<String, String>()
-    private val videoReceiverTrackIdsByParticipantId = mutableMapOf<String, String>()
-    private val audioReceiverTrackIdsByParticipantId = mutableMapOf<String, String>()
-    private val screenReceiverTrackIdsByParticipantId = mutableMapOf<String, String>()
-
-    @Synchronized
-    fun setKeyProvider(provider: FrameCryptorKeyProvider?) {
-        if (keyProvider !== provider) {
-            disposeAll()
-        }
-        keyProvider = provider
-    }
-
-    @Synchronized
-    fun clearKeyProvider() {
-        disposeAll()
-        keyProvider = null
-    }
-
-    @Synchronized
-    fun disposeAll() {
-        generation += 1
-        videoSenderCryptor?.dispose()
-        audioSenderCryptor?.dispose()
-        screenSenderCryptor?.dispose()
-        videoReceiverCryptorsByParticipantId.values.forEach { it.dispose() }
-        audioReceiverCryptorsByParticipantId.values.forEach { it.dispose() }
-        screenReceiverCryptorsByParticipantId.values.forEach { it.dispose() }
-
-        videoSenderCryptor = null
-        audioSenderCryptor = null
-        screenSenderCryptor = null
-        videoReceiverCryptor = null
-        audioReceiverCryptor = null
-        screenReceiverCryptor = null
-        videoReceiverCryptorsByParticipantId.clear()
-        audioReceiverCryptorsByParticipantId.clear()
-        screenReceiverCryptorsByParticipantId.clear()
-        videoReceiverKeysByParticipantId.clear()
-        audioReceiverKeysByParticipantId.clear()
-        screenReceiverKeysByParticipantId.clear()
-        videoReceiverTrackIdsByParticipantId.clear()
-        audioReceiverTrackIdsByParticipantId.clear()
-        screenReceiverTrackIdsByParticipantId.clear()
-    }
-
-    @Synchronized
-    fun hasAudioReceiverCryptor(participant: String): Boolean {
-        if (audioReceiverCryptorsByParticipantId[participant] != null) return true
-        return audioReceiverCryptorsByParticipantId.keys.any { it.equals(participant, ignoreCase = true) }
-    }
-
-    @Synchronized
-    fun disposeReceiverCryptors(forParticipant: String) {
-        val participantId = forParticipant
-        val keys = (
-            videoReceiverCryptorsByParticipantId.keys +
-                audioReceiverCryptorsByParticipantId.keys +
-                screenReceiverCryptorsByParticipantId.keys
-            ).filter { it.equals(participantId, ignoreCase = true) }
-        for (key in keys) {
-            videoReceiverCryptorsByParticipantId.remove(key)?.dispose()
-            audioReceiverCryptorsByParticipantId.remove(key)?.dispose()
-            screenReceiverCryptorsByParticipantId.remove(key)?.dispose()
-            videoReceiverKeysByParticipantId.remove(key)
-            audioReceiverKeysByParticipantId.remove(key)
-            screenReceiverKeysByParticipantId.remove(key)
-            videoReceiverTrackIdsByParticipantId.remove(key)
-            audioReceiverTrackIdsByParticipantId.remove(key)
-            screenReceiverTrackIdsByParticipantId.remove(key)
-        }
-        if (keys.isNotEmpty()) {
-            generation += 1
-        }
-    }
-
-    @Synchronized
-    fun disposeScreenSender() {
-        generation += 1
-        screenSenderCryptor?.dispose()
-        screenSenderCryptor = null
-    }
-
-    fun attachSenderCryptors(
-        factory: PeerConnectionFactory,
-        peerConnection: PeerConnection,
-        participant: String
-    ) {
-        val attachGeneration = currentGeneration()
-        runOnMain {
-            attachSenderCryptorsOnMain(factory, peerConnection, participant, attachGeneration)
-        }
-    }
-
-    fun attachScreenSenderCryptor(
-        factory: PeerConnectionFactory,
-        peerConnection: PeerConnection,
-        participant: String,
-        trackId: String?
-    ) {
-        val attachGeneration = currentGeneration()
-        runOnMain {
-            attachScreenSenderCryptorOnMain(factory, peerConnection, participant, trackId, attachGeneration)
-        }
-    }
-
-    fun attachReceiverCryptors(
-        factory: PeerConnectionFactory,
-        peerConnection: PeerConnection,
-        participant: String,
-        trackKind: String?,
-        trackId: String?
-    ) {
-        val attachGeneration = currentGeneration()
-        runOnMain {
-            attachReceiverCryptorsOnMain(factory, peerConnection, participant, trackKind, trackId, attachGeneration)
-        }
-    }
-
-    @Synchronized
-    private fun attachSenderCryptorsOnMain(
-        factory: PeerConnectionFactory,
-        peerConnection: PeerConnection,
-        participant: String,
-        attachGeneration: Long
-    ) {
-        if (attachGeneration != generation) return
-        val provider = keyProvider ?: run {
-            Log.e("AndroidRTCClient", "FrameCryptor key provider not initialized")
-            return
-        }
-        val senders = snapshotSenders(peerConnection) ?: return
-        val videoSender = senders.firstOrNull {
-            try {
-                val track = it.track()
-                track?.kind() == "video" && !(track.id()?.startsWith("screen_") ?: false)
-            } catch (_: IllegalStateException) {
-                false
-            }
-        }
-        val audioSender = senders.firstOrNull {
-            try { it.track()?.kind() == "audio" } catch (_: IllegalStateException) { false }
-        }
-
-        if (videoSenderCryptor != null) {
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Video sender cryptor already attached; keeping live cryptor")
-        } else if (videoSender != null) {
-            videoSenderCryptor = createSenderCryptor(
-                factory = factory,
-                sender = videoSender,
-                participant = participant,
-                provider = provider,
-                tag = "video-sender"
-            )
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "✅ Video sender cryptor attached")
-        }
-
-        if (audioSenderCryptor != null) {
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Audio sender cryptor already attached; keeping live cryptor")
-        } else if (audioSender != null) {
-            audioSenderCryptor = createSenderCryptor(
-                factory = factory,
-                sender = audioSender,
-                participant = participant,
-                provider = provider,
-                tag = "audio-sender"
-            )
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "✅ Audio sender cryptor attached")
-        }
-    }
-
-    @Synchronized
-    private fun attachScreenSenderCryptorOnMain(
-        factory: PeerConnectionFactory,
-        peerConnection: PeerConnection,
-        participant: String,
-        trackId: String?,
-        attachGeneration: Long
-    ) {
-        if (attachGeneration != generation) return
-        val provider = keyProvider ?: run {
-            Log.e("AndroidRTCClient", "FrameCryptor key provider not initialized")
-            return
-        }
-        val senders = snapshotSenders(peerConnection) ?: return
-        val sender = senders.firstOrNull { sender ->
-            try {
-                val track = sender.track()
-                if (track?.kind() != "video") return@firstOrNull false
-                if (trackId != null) return@firstOrNull track.id() == trackId
-                track.id()?.startsWith("screen_") ?: false
-            } catch (_: IllegalStateException) {
-                false
-            }
-        } ?: run {
-            Log.w("AndroidRTCClient", "No screen sender found for FrameCryptor attach (trackId=${trackId ?: "<auto>"})")
-            return
-        }
-
-        screenSenderCryptor?.dispose()
-        screenSenderCryptor = createSenderCryptor(
-            factory = factory,
-            sender = sender,
-            participant = participant,
-            provider = provider,
-            tag = "screen-sender"
-        )
-        AndroidRTCViewSupport.logD("AndroidRTCClient", "✅ Screen sender cryptor attached (trackId=${sender.track()?.id() ?: "unknown"})")
-    }
-
-    @Synchronized
-    private fun attachReceiverCryptorsOnMain(
-        factory: PeerConnectionFactory,
-        peerConnection: PeerConnection,
-        participant: String,
-        trackKind: String?,
-        trackId: String?,
-        attachGeneration: Long
-    ) {
-        if (attachGeneration != generation) return
-        val provider = keyProvider ?: run {
-            Log.e("AndroidRTCClient", "FrameCryptor key provider not initialized")
-            return
-        }
-        val receivers = snapshotReceivers(peerConnection) ?: return
-        val normalizedTrackKind = trackKind?.trim()?.lowercase()
-        // Snapshot wrappers can be disposed behind us; treat disposed as non-matching.
-        fun receiverTrackId(receiver: RtpReceiver): String =
-            try { receiver.track()?.id() ?: "" } catch (_: IllegalStateException) { "" }
-        fun receiverTrackKind(receiver: RtpReceiver): String? =
-            try { receiver.track()?.kind() } catch (_: IllegalStateException) { null }
-        fun matchesRequestedTrack(receiver: RtpReceiver): Boolean =
-            trackId == null || receiverTrackId(receiver) == trackId
-
-        val videoReceiver = if (normalizedTrackKind == null || normalizedTrackKind == "video") {
-            receivers.firstOrNull {
-                val id = receiverTrackId(it)
-                receiverTrackKind(it) == "video" && matchesRequestedTrack(it) && !id.startsWith("screen_")
-            }
-        } else {
-            null
-        }
-        val screenReceiver = if (normalizedTrackKind == null || normalizedTrackKind == "screen") {
-            receivers.firstOrNull {
-                val id = receiverTrackId(it)
-                receiverTrackKind(it) == "video" &&
-                    matchesRequestedTrack(it) &&
-                    (normalizedTrackKind == "screen" || id.startsWith("screen_"))
-            }
-        } else {
-            null
-        }
-        val audioReceiver = if (normalizedTrackKind == null || normalizedTrackKind == "audio") {
-            receivers.firstOrNull {
-                receiverTrackKind(it) == "audio" && matchesRequestedTrack(it)
-            }
-        } else {
-            null
-        }
-
-        if ((normalizedTrackKind == null || normalizedTrackKind == "video") && videoReceiver != null) {
-            attachVideoReceiverCryptor(factory, videoReceiver, participant, provider)
-        }
-        if ((normalizedTrackKind == null || normalizedTrackKind == "screen") && screenReceiver != null) {
-            attachScreenReceiverCryptor(factory, screenReceiver, participant, provider)
-        }
-        if ((normalizedTrackKind == null || normalizedTrackKind == "audio") && audioReceiver != null) {
-            attachAudioReceiverCryptor(factory, audioReceiver, participant, provider)
-        }
-    }
-
-    private fun attachVideoReceiverCryptor(
-        factory: PeerConnectionFactory,
-        receiver: RtpReceiver,
-        participant: String,
-        provider: FrameCryptorKeyProvider
-    ) {
-        val receiverKey = System.identityHashCode(receiver).toString()
-        val trackId = try { receiver.track()?.id() ?: "" } catch (_: IllegalStateException) { "" }
-        val existingCryptor = videoReceiverCryptorsByParticipantId[participant]
-        val existingReceiverKey = videoReceiverKeysByParticipantId[participant]
-        val existingTrackId = videoReceiverTrackIdsByParticipantId[participant]
-        if (existingCryptor != null &&
-            AndroidReceiverCryptorPolicy.shouldReuseReceiverCryptorBinding(
-                existingTrackId,
-                trackId,
-                existingReceiverKey,
-                receiverKey,
-            )
-        ) {
-            videoReceiverCryptor = existingCryptor
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Video receiver cryptor already attached for '$participant' receiverKey=$receiverKey trackId=$trackId; keeping live cryptor")
-            return
-        }
-
-        existingCryptor?.dispose()
-        if (existingCryptor != null) {
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Rebinding video receiver cryptor for '$participant' oldReceiverKey=${existingReceiverKey ?: "<nil>"} oldTrackId=${existingTrackId ?: "<nil>"} newReceiverKey=$receiverKey newTrackId=$trackId")
-        }
-
-        val cryptor = FrameCryptorFactory.createFrameCryptorForRtpReceiver(
-            factory,
-            receiver,
-            participant,
-            FrameCryptorAlgorithm.AES_GCM,
-            provider
-        )
-        attachObserver("video-receiver", cryptor)
-        cryptor?.setEnabled(true)
-        if (cryptor != null) {
-            videoReceiverCryptorsByParticipantId[participant] = cryptor
-            videoReceiverKeysByParticipantId[participant] = receiverKey
-            videoReceiverTrackIdsByParticipantId[participant] = trackId
-            videoReceiverCryptor = cryptor
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "✅ Video receiver cryptor attached receiverKey=$receiverKey trackId=$trackId")
-        }
-    }
-
-    private fun attachAudioReceiverCryptor(
-        factory: PeerConnectionFactory,
-        receiver: RtpReceiver,
-        participant: String,
-        provider: FrameCryptorKeyProvider
-    ) {
-        val receiverKey = System.identityHashCode(receiver).toString()
-        val trackId = try { receiver.track()?.id() ?: "" } catch (_: IllegalStateException) { "" }
-        val existingCryptor = audioReceiverCryptorsByParticipantId[participant]
-        val existingReceiverKey = audioReceiverKeysByParticipantId[participant]
-        val existingTrackId = audioReceiverTrackIdsByParticipantId[participant]
-        if (existingCryptor != null &&
-            AndroidReceiverCryptorPolicy.shouldReuseAudioReceiverCryptorBinding(
-                existingTrackId,
-                trackId,
-            )
-        ) {
-            audioReceiverCryptor = existingCryptor
-            audioReceiverKeysByParticipantId[participant] = receiverKey
-            enableAndroidRemoteAudioReceiverTrack(receiver)
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Audio receiver cryptor already attached for '$participant' receiverKey=$receiverKey trackId=$trackId; keeping live cryptor")
-            return
-        }
-
-        holdAndroidRemoteAudioReceiverTrack(receiver)
-        existingCryptor?.dispose()
-        if (existingCryptor != null) {
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Rebinding audio receiver cryptor for '$participant' oldReceiverKey=${existingReceiverKey ?: "<nil>"} oldTrackId=${existingTrackId ?: "<nil>"} newReceiverKey=$receiverKey newTrackId=$trackId")
-        }
-
-        var cryptor: FrameCryptor? = null
-        try {
-            cryptor = FrameCryptorFactory.createFrameCryptorForRtpReceiver(
-                factory,
-                receiver,
-                participant,
-                FrameCryptorAlgorithm.AES_GCM,
-                provider
-            )
-            attachObserver("audio-receiver", cryptor)
-            cryptor?.setEnabled(true)
-            if (cryptor != null) {
-                audioReceiverCryptorsByParticipantId[participant] = cryptor
-                audioReceiverKeysByParticipantId[participant] = receiverKey
-                audioReceiverTrackIdsByParticipantId[participant] = trackId
-                audioReceiverCryptor = cryptor
-                enableAndroidRemoteAudioReceiverTrack(receiver)
-                AndroidRTCViewSupport.logD("AndroidRTCClient", "✅ Audio receiver cryptor attached receiverKey=$receiverKey trackId=$trackId")
-            }
-        } finally {
-            if (cryptor == null) {
-                enableAndroidRemoteAudioReceiverTrack(receiver)
-            }
-        }
-    }
-
-    /// E2EE remote audio is ciphertext until its receiver cryptor binds, and the session can defer
-    /// that attach (1:1 SFU receive key, group participant id, SDP reconcile). onTrack holds it from
-    /// arrival and attachAudioReceiverCryptor releases it. onTrack runs on the signaling thread, which
-    /// attach blocks on while holding this monitor, so the check runs on main, in order with attach.
-    fun holdRemoteAudioUntilCryptorAttached(receiver: RtpReceiver) {
-        Handler(Looper.getMainLooper()).post { holdUnboundRemoteAudioOnMain(receiver) }
-    }
-
-    @Synchronized
-    private fun holdUnboundRemoteAudioOnMain(receiver: RtpReceiver) {
-        if (keyProvider == null) return
-        val trackId = try { receiver.track()?.id() } catch (_: IllegalStateException) { null } ?: return
-        if (audioReceiverTrackIdsByParticipantId.containsValue(trackId)) return
-        holdAndroidRemoteAudioReceiverTrack(receiver)
-    }
-
-    private fun holdAndroidRemoteAudioReceiverTrack(receiver: RtpReceiver) {
-        try {
-            receiver.track()?.takeIf { it.kind() == "audio" }?.setEnabled(false)
-        } catch (_: IllegalStateException) {
-        }
-    }
-
-    private fun enableAndroidRemoteAudioReceiverTrack(receiver: RtpReceiver) {
-        try {
-            receiver.track()?.takeIf { it.kind() == "audio" }?.setEnabled(true)
-        } catch (_: IllegalStateException) {
-        }
-    }
-
-    private fun attachScreenReceiverCryptor(
-        factory: PeerConnectionFactory,
-        receiver: RtpReceiver,
-        participant: String,
-        provider: FrameCryptorKeyProvider
-    ) {
-        val receiverKey = System.identityHashCode(receiver).toString()
-        val trackId = try { receiver.track()?.id() ?: "" } catch (_: IllegalStateException) { "" }
-        val existingCryptor = screenReceiverCryptorsByParticipantId[participant]
-        val existingReceiverKey = screenReceiverKeysByParticipantId[participant]
-        val existingTrackId = screenReceiverTrackIdsByParticipantId[participant]
-        if (existingCryptor != null &&
-            AndroidReceiverCryptorPolicy.shouldReuseReceiverCryptorBinding(
-                existingTrackId,
-                trackId,
-                existingReceiverKey,
-                receiverKey,
-            )
-        ) {
-            screenReceiverCryptor = existingCryptor
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Screen receiver cryptor already attached for '$participant' receiverKey=$receiverKey trackId=$trackId; keeping live cryptor")
-            return
-        }
-
-        existingCryptor?.dispose()
-        if (existingCryptor != null) {
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "Rebinding screen receiver cryptor for '$participant' oldReceiverKey=${existingReceiverKey ?: "<nil>"} oldTrackId=${existingTrackId ?: "<nil>"} newReceiverKey=$receiverKey newTrackId=$trackId")
-        }
-
-        val cryptor = FrameCryptorFactory.createFrameCryptorForRtpReceiver(
-            factory,
-            receiver,
-            participant,
-            FrameCryptorAlgorithm.AES_GCM,
-            provider
-        )
-        attachObserver("screen-receiver", cryptor)
-        cryptor?.setEnabled(true)
-        if (cryptor != null) {
-            screenReceiverCryptorsByParticipantId[participant] = cryptor
-            screenReceiverKeysByParticipantId[participant] = receiverKey
-            screenReceiverTrackIdsByParticipantId[participant] = trackId
-            screenReceiverCryptor = cryptor
-            AndroidRTCViewSupport.logD("AndroidRTCClient", "✅ Screen receiver cryptor attached receiverKey=$receiverKey trackId=$trackId")
-        }
-    }
-
-    private fun createSenderCryptor(
-        factory: PeerConnectionFactory,
-        sender: RtpSender,
-        participant: String,
-        provider: FrameCryptorKeyProvider,
-        tag: String
-    ): FrameCryptor? {
-        val cryptor = FrameCryptorFactory.createFrameCryptorForRtpSender(
-            factory,
-            sender,
-            participant,
-            FrameCryptorAlgorithm.AES_GCM,
-            provider
-        )
-        attachObserver(tag, cryptor)
-        cryptor?.setEnabled(true)
-        return cryptor
-    }
-
-    private fun attachObserver(tag: String, cryptor: FrameCryptor?) {
-        cryptor?.setObserver(object : FrameCryptor.Observer {
-            override fun onFrameCryptionStateChanged(
-                participantId: String,
-                newState: FrameCryptor.FrameCryptionState
-            ) {
-                val stateDescription = when (newState) {
-                    FrameCryptor.FrameCryptionState.NEW -> "new"
-                    FrameCryptor.FrameCryptionState.OK -> "ok"
-                    FrameCryptor.FrameCryptionState.MISSINGKEY -> "missingKey"
-                    FrameCryptor.FrameCryptionState.KEYRATCHETED -> "keyRatcheted"
-                    FrameCryptor.FrameCryptionState.INTERNALERROR -> "internalError"
-                    FrameCryptor.FrameCryptionState.ENCRYPTIONFAILED -> "encryptionFailed"
-                    FrameCryptor.FrameCryptionState.DECRYPTIONFAILED -> "decryptionFailed"
-                    else -> "unknown(${newState.ordinal})"
-                }
-                val logLevel = if (newState == FrameCryptor.FrameCryptionState.OK) Log.INFO else Log.WARN
-                Log.println(logLevel, "AndroidRTCClient", "[$tag] FrameCryptor state for '$participantId': $stateDescription")
-                if (tag == "video-receiver" && newState == FrameCryptor.FrameCryptionState.OK) {
-                    videoReceiverFrameCryptorReadyHandler?.invoke(participantId)
-                }
-                if (newState == FrameCryptor.FrameCryptionState.MISSINGKEY) {
-                    Log.e("AndroidRTCClient", "[$tag] ⚠️ Missing key for '$participantId'")
-                } else if (newState == FrameCryptor.FrameCryptionState.INTERNALERROR) {
-                    Log.e("AndroidRTCClient", "[$tag] ❌ Internal error for '$participantId'")
-                } else if (newState == FrameCryptor.FrameCryptionState.DECRYPTIONFAILED) {
-                    Log.e("AndroidRTCClient", "[$tag] ❌ Decryption failed for '$participantId' (failure tolerance exceeded)")
-                }
-                frameCryptorStateHandler?.invoke(tag, participantId, stateDescription)
-            }
-        })
-    }
-
-    // Both snapshots must come from the shared transceiver snapshot, never from
-    // `PeerConnection.getSenders()`/`getReceivers()`: those dispose every wrapper returned by
-    // their previous call, so each cryptor attach would rotate the Java identity under every
-    // other participant's receiver binding. That identity churn made
-    // `shouldReuseReceiverCryptorBinding` always fail, dispose/recreating live FrameCryptors
-    // several times per second — every gap let encrypted frames reach the decoder (garbled audio).
-    private fun snapshotSenders(peerConnection: PeerConnection): List<RtpSender>? {
-        return try {
-            AndroidWebRTCTrackResolver.stableSenders(peerConnection)
-        } catch (_: ConcurrentModificationException) {
-            Log.w("AndroidRTCClient", "Sender list changed while attaching FrameCryptors; waiting for the next sender event")
-            null
-        }
-    }
-
-    private fun snapshotReceivers(peerConnection: PeerConnection): List<RtpReceiver>? {
-        return try {
-            AndroidWebRTCTrackResolver.stableReceivers(peerConnection)
-        } catch (_: ConcurrentModificationException) {
-            Log.w("AndroidRTCClient", "Receiver list changed while attaching FrameCryptors; waiting for the next receiver event")
-            null
-        }
-    }
-
-    @Synchronized
-    private fun currentGeneration(): Long = generation
-
-    private fun runOnMain(action: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            action()
-        } else {
-            Handler(Looper.getMainLooper()).post { action() }
-        }
     }
 }
 
@@ -4729,7 +2667,6 @@ class LocalPreviewTextureRenderer(
     private var eglReady = false
     private var surfaceBound = false
     private var pendingMirror = true
-    private var pendingEglBase: EglBase? = null
     private var loggedFirstPreviewFrame = false
     private var cornerRadiusDp = 12f
     private var loggedGlSoften: Boolean? = null
@@ -4745,7 +2682,6 @@ class LocalPreviewTextureRenderer(
 
     fun initialize(eglBase: EglBase, mirror: Boolean) {
         pendingMirror = mirror
-        pendingEglBase = eglBase
         syncDrawerRadius()
         syncDrawerSoften()
         if (!eglReady) {
@@ -4754,51 +2690,13 @@ class LocalPreviewTextureRenderer(
         }
         AndroidRTCViewSupport.logD(
             "AndroidPreviewCaptureView",
-            "LocalPreviewInitializing EglRenderer revision=" +
-                AndroidRTCViewSupport.LOCAL_PREVIEW_PIPELINE_REVISION +
-                " sharedEgl=true compositor=SurfaceView corner=GlRoundedRect",
+            "LocalPreviewInitializing EglRenderer sharedEgl=true compositor=SurfaceView corner=GlRoundedRect",
         )
         eglRenderer.setMirror(mirror)
-        eglRenderer.disableFpsReduction()
-        tryBindSurface()
-        AndroidRTCViewSupport.registerLocalPreviewRenderer(this)
-        if (isReady()) {
-            onReady?.invoke()
-        }
-    }
-
-    fun initializeEglFallback() {
-        if (eglReady || AndroidRTCViewSupport.isCamera2PreviewSurfaceAttached()) return
-        val eglBase = pendingEglBase ?: return
-        syncDrawerRadius()
-        syncDrawerSoften()
-        eglRenderer.init(eglBase.eglBaseContext, EglBase.CONFIG_RGBA, roundedDrawer)
-        eglRenderer.setMirror(pendingMirror)
-        eglRenderer.disableFpsReduction()
-        eglReady = true
         tryBindSurface()
         if (isReady()) {
             onReady?.invoke()
         }
-        AndroidRTCViewSupport.logD(
-            "AndroidPreviewCaptureView",
-            "Local preview EGL rebound sharedEgl=true compositor=SurfaceView corner=GlRoundedRect",
-        )
-    }
-
-    /// Camera2 TextureView path leftover. SurfaceView has no setTransform.
-    fun setTransform(@Suppress("UNUSED_PARAMETER") matrix: Matrix) {}
-
-    fun markCamera2PreviewAttached() {
-        if (eglReady) {
-            try {
-                eglRenderer.releaseEglSurface { }
-            } catch (_: Throwable) {
-            }
-            surfaceBound = false
-        }
-        onReady?.invoke()
-        AndroidRTCViewSupport.applyLocalPreviewCamera2Transform()
     }
 
     fun setLocalPreviewCornerRadiusDp(radiusDp: Float) {
@@ -4836,10 +2734,6 @@ class LocalPreviewTextureRenderer(
 
     fun setMirror(mirror: Boolean) {
         pendingMirror = mirror
-        if (AndroidRTCViewSupport.isCamera2PreviewSurfaceAttached()) {
-            AndroidRTCViewSupport.applyLocalPreviewCamera2Transform()
-            return
-        }
         if (eglReady) {
             eglRenderer.setMirror(mirror)
         }
@@ -4847,34 +2741,28 @@ class LocalPreviewTextureRenderer(
 
     fun releaseRenderer() {
         AndroidRTCViewSupport.logD("AndroidPreviewCaptureView", "LocalPreviewTextureRenderer.releaseRenderer eglReady=$eglReady")
-        AndroidRTCViewSupport.unregisterLocalPreviewCameraSurface(this)
         try {
             eglRenderer.release()
         } catch (_: Throwable) {
         }
         eglReady = false
         surfaceBound = false
-        pendingEglBase = null
         loggedFirstPreviewFrame = false
         loggedGlSoften = null
     }
 
     fun isReady(): Boolean {
-        if (AndroidRTCViewSupport.isCamera2PreviewSurfaceAttached()) {
-            return width > 0 && height > 0 && holder.surface?.isValid == true
-        }
         return eglReady && surfaceBound && width > 0 && height > 0
     }
 
     override fun onFrame(frame: VideoFrame) {
-        if (!eglReady || AndroidRTCViewSupport.isCamera2PreviewSurfaceAttached()) return
+        if (!eglReady) return
         syncDrawerSoften()
         if (!loggedFirstPreviewFrame) {
             loggedFirstPreviewFrame = true
             val kind = when (frame.buffer) {
                 is VideoFrame.TextureBuffer -> "TextureBuffer"
-                is VideoFrame.I420Buffer -> "I420"
-                else -> frame.buffer.javaClass.simpleName
+                else -> "I420"
             }
             AndroidRTCViewSupport.logD(
                 "AndroidPreviewCaptureView",
@@ -4909,11 +2797,10 @@ class LocalPreviewTextureRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        AndroidRTCViewSupport.unregisterLocalPreviewCameraSurface(this)
         surfaceBound = false
         if (eglReady) {
             try {
-                eglRenderer.releaseEglSurface { }
+                eglRenderer.releaseEglSurface()
             } catch (_: Throwable) {
             }
         }
@@ -4933,7 +2820,7 @@ class LocalPreviewTextureRenderer(
 }
 
 class AndroidPreviewCaptureViewNative(
-    private val client: AndroidRTCClient,
+    private val client: AndroidCallMedia,
 ) {
     /// Unused leftover SurfaceView. Not in the view hierarchy. Unregister +
     /// release happen here in Kotlin — do not read this through Skip Swift
@@ -4947,7 +2834,7 @@ class AndroidPreviewCaptureViewNative(
     val previewDisplayView: LocalPreviewTextureRenderer =
         LocalPreviewTextureRenderer(ProcessInfo.processInfo.androidContext)
 
-    private var pendingTrack: RTCVideoTrack? = null
+    private var pendingTrack: AndroidVideoTrack? = null
     private var previewWantsCaptureFanout = false
     private var localOutlineRadiusDp = 12f
     private var released = false
@@ -4965,8 +2852,7 @@ class AndroidPreviewCaptureViewNative(
     fun initializePreview(eglBase: EglBase, mirror: Boolean) {
         AndroidRTCViewSupport.logD(
             "AndroidPreviewCaptureView",
-            "initializePreview sidecar revision=" +
-                AndroidRTCViewSupport.LOCAL_PREVIEW_PIPELINE_REVISION,
+            "initializePreview sidecar",
         )
         previewDisplayView.initialize(eglBase, mirror)
         if (previewWantsCaptureFanout && previewDisplayView.isReady()) {
@@ -5062,7 +2948,7 @@ class AndroidPreviewCaptureViewNative(
         pendingTrack = null
     }
 
-    fun attach(track: RTCVideoTrack) {
+    fun attach(track: AndroidVideoTrack) {
         // Drop any prior VideoTrack sink so encoder adaptation cannot cap the PiP.
         AndroidRTCViewSupport.removeTrackSink(track, previewDisplayView)
         previewWantsCaptureFanout = true
@@ -5077,11 +2963,11 @@ class AndroidPreviewCaptureViewNative(
         )
     }
 
-    fun detach(track: RTCVideoTrack) {
+    fun detach(track: AndroidVideoTrack) {
         previewWantsCaptureFanout = false
         AndroidRTCViewSupport.removeTrackSink(track, previewDisplayView)
         AndroidRTCViewSupport.removeLocalPreviewCaptureSink(previewDisplayView)
-        if (pendingTrack?.platformTrack == track.platformTrack) {
+        if (pendingTrack === track) {
             pendingTrack = null
         }
     }
@@ -5093,7 +2979,7 @@ class AndroidPreviewCaptureViewNative(
 }
 
 class AndroidSampleCaptureViewNative(
-    private val client: AndroidRTCClient,
+    private val client: AndroidCallMedia,
 ) {
     val surfaceViewRenderer: SurfaceViewRenderer =
         AndroidRTCViewSupport.createSurfaceViewRenderer(
@@ -5101,8 +2987,8 @@ class AndroidSampleCaptureViewNative(
             logTag = "ANDROIDSAMPLECAPTUREVIEW"
         )
 
-    private var pendingTrack: RTCVideoTrack? = null
-    private var attachedTrack: RTCVideoTrack? = null
+    private var pendingTrack: AndroidVideoTrack? = null
+    private var attachedTrack: AndroidVideoTrack? = null
     private var rendererHasSink = false
     @Volatile
     private var firstFrameNotePosted = false
@@ -5327,7 +3213,7 @@ class AndroidSampleCaptureViewNative(
             AndroidRTCViewSupport.removeTrackSink(it, surfaceViewRenderer)
         }
         if (pendingBeforeRelease != null &&
-            pendingBeforeRelease.platformTrack != attachedBeforeRelease?.platformTrack
+            pendingBeforeRelease !== attachedBeforeRelease
         ) {
             AndroidRTCViewSupport.removeTrackSink(pendingBeforeRelease, surfaceViewRenderer)
         }
@@ -5460,15 +3346,15 @@ class AndroidSampleCaptureViewNative(
         AndroidRTCViewSupport.runOnMainThreadSyncUnit { requestPendingLiveWrapperRebindOnMainThread() }
     }
 
-    fun applyPendingLiveWrapperRebindIfEligible(track: RTCVideoTrack, forceApply: Boolean = false): Boolean {
+    fun applyPendingLiveWrapperRebindIfEligible(track: AndroidVideoTrack, forceApply: Boolean = false): Boolean {
         return AndroidRTCViewSupport.runOnMainThreadSync {
             applyPendingLiveWrapperRebindOnMainThread(track, forceApply)
         }
     }
 
     private fun shouldDeferLiveWrapperRebindWhileStaleHasRecentFrames(
-        stale: RTCVideoTrack,
-        live: RTCVideoTrack,
+        stale: AndroidVideoTrack,
+        live: AndroidVideoTrack,
     ): Boolean {
         // Match Swift `shouldDeferLiveWrapperSinkRebindWhileTileDeliversRecentFrames`:
         // never wait for tail frames on a dead Java wrapper (leave / SFU prune).
@@ -5488,7 +3374,7 @@ class AndroidSampleCaptureViewNative(
         )
     }
 
-    private fun applyPendingLiveWrapperRebindOnMainThread(track: RTCVideoTrack, forceApply: Boolean = false): Boolean {
+    private fun applyPendingLiveWrapperRebindOnMainThread(track: AndroidVideoTrack, forceApply: Boolean = false): Boolean {
         if (!pendingLiveWrapperRebindRequested) return false
         if (!forceApply && rendererHasRecentFramesForCurrentSinkOnMainThread()) return false
         if (!AndroidRTCViewSupport.isLiveVideoTrack(track)) {
@@ -5844,7 +3730,7 @@ class AndroidSampleCaptureViewNative(
             return false
         }
         if (lastEglInitSurfaceWidth <= 0 || lastEglInitSurfaceHeight <= 0) {
-            // WebRTC initialized EGL during Compose setup but we never recorded the holder size.
+            // EGL was initialized during Compose setup but we never recorded the holder size.
             return true
         }
         return !eglInitMatchesCurrentSurface()
@@ -6018,8 +3904,8 @@ class AndroidSampleCaptureViewNative(
     }
 
     private fun rebindRendererSinkForTrackRefresh(
-        previousTrack: RTCVideoTrack,
-        track: RTCVideoTrack,
+        previousTrack: AndroidVideoTrack,
+        track: AndroidVideoTrack,
         reason: String,
     ): Boolean {
         pendingTrack = track
@@ -6069,8 +3955,8 @@ class AndroidSampleCaptureViewNative(
                     "participant=$rendererParticipantLabel trackId=${lastAttachedTrackId ?: trackIdOrNull(track) ?: "<unknown>"} " +
                     "rendererGen=$rendererGeneration sinkGen=$sinkBoundGeneration " +
                     "firstFrame=$hasRenderedFirstFrameSinceSinkAttach " +
-                    "prevPlatform=${previousTrack.platformTrack.hashCode()} " +
-                    "nextPlatform=${track.platformTrack.hashCode()}"
+                    "prevPlatform=${previousTrack.hashCode()} " +
+                    "nextPlatform=${track.hashCode()}"
             )
             pendingTrack = track
             return reinitializeRendererSurfaceForLayoutChange()
@@ -6249,7 +4135,7 @@ class AndroidSampleCaptureViewNative(
             surfaceReadyRetry = null
         } else {
             pendingTrack = null
-            if (attachedTrack?.platformTrack == track.platformTrack) {
+            if (attachedTrack === track) {
                 attachedTrack = null
             }
             rendererHasSink = false
@@ -6403,7 +4289,7 @@ class AndroidSampleCaptureViewNative(
     @Volatile
     private var attachPosted = false
     @Volatile
-    private var queuedAttachTrack: RTCVideoTrack? = null
+    private var queuedAttachTrack: AndroidVideoTrack? = null
     @Volatile
     private var surfaceRendererInitialized = false
     private var lastComposeHostWidth = 0
@@ -6487,7 +4373,7 @@ class AndroidSampleCaptureViewNative(
         return AndroidRTCViewSupport.isLiveVideoTrack(attached)
     }
 
-    fun participantRendererAttachProbeFlags(track: RTCVideoTrack): Int {
+    fun participantRendererAttachProbeFlags(track: AndroidVideoTrack): Int {
         return AndroidRTCViewSupport.runOnMainThreadSyncInt {
             reconcileStaleFirstFrameFlagForAttachedTrackOnMainThread()
             var flags = 0
@@ -6538,7 +4424,7 @@ class AndroidSampleCaptureViewNative(
         val track = attachedTrack
         if (track == null) return lastAttachedTrackId
         return try {
-            val trackId = track.platformTrack.id()?.trim().orEmpty()
+            val trackId = track.trackId.trim()
             if (trackId.isNotEmpty()) {
                 lastAttachedTrackId = trackId
                 trackId
@@ -6550,13 +4436,13 @@ class AndroidSampleCaptureViewNative(
         }
     }
 
-    fun attachedTrackSharesRendererSink(track: RTCVideoTrack): Boolean {
+    fun attachedTrackSharesRendererSink(track: AndroidVideoTrack): Boolean {
         return AndroidRTCViewSupport.runOnMainThreadSync {
             attachedTrackSharesRendererSinkOnMainThread(track)
         }
     }
 
-    private fun attachedTrackSharesRendererSinkOnMainThread(track: RTCVideoTrack): Boolean {
+    private fun attachedTrackSharesRendererSinkOnMainThread(track: AndroidVideoTrack): Boolean {
         val attached = attachedTrack ?: return false
         if (!sinkMatchesCurrentRendererGeneration()) return false
         if (!hasActiveSinkOnMainThread()) return false
@@ -6585,7 +4471,7 @@ class AndroidSampleCaptureViewNative(
         return AndroidRemoteVideoTrackAttachPolicy.tracksShareRendererSinkSource(attached, track)
     }
 
-    private fun removeStaleRendererSinkIfNeeded(): RTCVideoTrack? {
+    private fun removeStaleRendererSinkIfNeeded(): AndroidVideoTrack? {
         val staleTrack = attachedTrack ?: return null
         if (AndroidRTCViewSupport.isLiveVideoTrack(staleTrack)) return null
         AndroidRTCViewSupport.logD(
@@ -6599,13 +4485,13 @@ class AndroidSampleCaptureViewNative(
         return staleTrack
     }
 
-    private fun rememberAttachedTrackId(track: RTCVideoTrack) {
+    private fun rememberAttachedTrackId(track: AndroidVideoTrack) {
         trackIdOrNull(track)?.let { lastAttachedTrackId = it }
     }
 
-    private fun trackIdOrNull(track: RTCVideoTrack): String? {
+    private fun trackIdOrNull(track: AndroidVideoTrack): String? {
         return try {
-            track.platformTrack.id()?.trim()?.takeIf { it.isNotEmpty() }
+            track.trackId.trim().takeIf { it.isNotEmpty() }
         } catch (_: IllegalStateException) {
             null
         }
@@ -6654,8 +4540,8 @@ class AndroidSampleCaptureViewNative(
     }
 
     private fun attachTrackSinkImmediate(
-        track: RTCVideoTrack,
-        previousTrack: RTCVideoTrack?,
+        track: AndroidVideoTrack,
+        previousTrack: AndroidVideoTrack?,
         attachReason: String,
     ): Boolean {
         val width = surfaceViewRenderer.width
@@ -6669,7 +4555,7 @@ class AndroidSampleCaptureViewNative(
             return reinitializeRendererSurfaceForLayoutChange()
         }
         previousTrack?.let { stale ->
-            val stalePlatformDiffers = stale.platformTrack != track.platformTrack
+            val stalePlatformDiffers = stale !== track
             val staleWrapperEnded = !AndroidRTCViewSupport.isLiveVideoTrack(stale)
             if (stalePlatformDiffers || staleWrapperEnded) {
                 AndroidRTCViewSupport.removeTrackSink(stale, surfaceViewRenderer)
@@ -6704,7 +4590,7 @@ class AndroidSampleCaptureViewNative(
         return false
     }
 
-    fun attach(track: RTCVideoTrack): Boolean {
+    fun attach(track: AndroidVideoTrack): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             return attachOnMainThread(track)
         }
@@ -6797,7 +4683,7 @@ class AndroidSampleCaptureViewNative(
         }
     }
 
-    private fun attachOnMainThread(track: RTCVideoTrack): Boolean {
+    private fun attachOnMainThread(track: AndroidVideoTrack): Boolean {
         if (AndroidRTCViewSupport.isLiveVideoTrack(track)) {
             ensureRendererInitializedForAttach()
         }
@@ -7015,17 +4901,17 @@ class AndroidSampleCaptureViewNative(
         return false
     }
 
-    fun detach(track: RTCVideoTrack) {
+    fun detach(track: AndroidVideoTrack) {
         AndroidRTCViewSupport.removeTrackSink(track, surfaceViewRenderer)
         val incomingTrackId = trackIdOrNull(track)
-        if (pendingTrack?.platformTrack == track.platformTrack) {
+        if (pendingTrack === track) {
             pendingTrack = null
         }
         val attached = attachedTrack
-        if (attached?.platformTrack == track.platformTrack ||
+        if (attached === track ||
             (incomingTrackId != null && incomingTrackId == lastAttachedTrackId)
         ) {
-            if (attached != null && attached.platformTrack != track.platformTrack) {
+            if (attached != null && attached !== track) {
                 AndroidRTCViewSupport.removeTrackSink(attached, surfaceViewRenderer)
             }
             attachedTrack = null
@@ -7036,365 +4922,5 @@ class AndroidSampleCaptureViewNative(
 
     fun clearSurfaceReadyRetry() {
         surfaceReadyRetry = null
-    }
-}
-
-/**
- * Single owner of `PeerConnection.getTransceivers()` on Android.
- *
- * The Android WebRTC SDK **disposes every transceiver wrapper returned by the previous
- * `getTransceivers()` call** each time it is invoked, which cascades into disposing the cached
- * receiver `VideoTrack` wrappers — and `VideoTrack.dispose()` silently removes every renderer
- * sink that was attached through that wrapper. Ad-hoc `getTransceivers()` probes therefore
- * detach live sibling renderers mid-call (group-call remote freeze seesaw).
- *
- * All track/transceiver resolution must go through the cached snapshot below. The snapshot is
- * refreshed only on explicit [invalidateTransceiverSnapshot] calls at receiver-rotation
- * boundaries (set-description success, track observer events, local media mutations), keeping
- * wrapper rotation event-driven and bounded to moments where the attach coordinator re-attaches
- * every tile anyway.
- */
-object AndroidWebRTCTrackResolver {
-    private val transceiverSnapshots = WeakHashMap<PeerConnection, List<RtpTransceiver>>()
-    private val retiredPeerConnections = WeakHashMap<PeerConnection, Boolean>()
-
-    /** Marks the snapshot stale; the next resolution refreshes it exactly once. Never calls into WebRTC. */
-    @Synchronized
-    fun invalidateTransceiverSnapshot(peerConnection: PeerConnection?) {
-        if (peerConnection == null) return
-        transceiverSnapshots.remove(peerConnection)
-    }
-
-    /**
-     * Device3 2026-09-10 hangup: `Java_org_webrtc_PeerConnection_nativeSignalingState` SIGSEGV
-     * (`fault addr 0xd4`) after `close()`/`dispose()`. Do not query native state to decide
-     * usability — mark retired on CLOSED and before dispose, then only read this set.
-     */
-    @Synchronized
-    fun markPeerConnectionRetired(peerConnection: PeerConnection?) {
-        if (peerConnection == null) return
-        retiredPeerConnections[peerConnection] = true
-        transceiverSnapshots.remove(peerConnection)
-    }
-
-    @Synchronized
-    fun isPeerConnectionRetired(peerConnection: PeerConnection?): Boolean {
-        if (peerConnection == null) return true
-        return retiredPeerConnections[peerConnection] == true
-    }
-
-    /**
-     * Native `signalingState()` / `getTransceivers()` SIGSEGV once the PeerConnection is
-     * closed or disposed. Never call into WebRTC here.
-     */
-    fun peerConnectionIsUsableForTransceiverLookup(peerConnection: PeerConnection): Boolean {
-        return !isPeerConnectionRetired(peerConnection)
-    }
-
-    /** True when ICE/DTLS transport is already up; used to suppress stale relay-fallback retries. */
-    fun peerConnectionTransportIsEstablished(peerConnection: PeerConnection): Boolean {
-        if (!peerConnectionIsUsableForTransceiverLookup(peerConnection)) return false
-        return try {
-            when (peerConnection.iceConnectionState()) {
-                PeerConnection.IceConnectionState.CONNECTED,
-                PeerConnection.IceConnectionState.COMPLETED -> true
-                else -> peerConnection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED
-            }
-        } catch (_: IllegalStateException) {
-            false
-        }
-    }
-
-    /**
-     * Cached transceiver list for this peer connection. Refreshing disposes wrappers from the
-     * previous refresh, so this must remain the only `getTransceivers()` call site.
-     */
-    @Synchronized
-    fun transceivers(peerConnection: PeerConnection): List<RtpTransceiver> {
-        if (!peerConnectionIsUsableForTransceiverLookup(peerConnection)) {
-            invalidateTransceiverSnapshot(peerConnection)
-            return emptyList()
-        }
-        transceiverSnapshots[peerConnection]?.let { return it }
-        val fresh = try {
-            peerConnection.getTransceivers().toList()
-        } catch (_: IllegalStateException) {
-            invalidateTransceiverSnapshot(peerConnection)
-            return emptyList()
-        }
-        transceiverSnapshots[peerConnection] = fresh
-        return fresh
-    }
-
-    /**
-     * Receiver wrappers from the cached transceiver snapshot. Unlike `PeerConnection.getReceivers()`
-     * (which disposes every wrapper returned by its previous call), these wrappers keep a stable
-     * Java identity between snapshot invalidations, so identity-keyed bindings (e.g. FrameCryptor
-     * receiver keys) survive repeated lookups and only rotate at real renegotiation boundaries.
-     */
-    fun stableReceivers(peerConnection: PeerConnection): List<RtpReceiver> {
-        val fromSnapshot = { snapshot: List<RtpTransceiver> ->
-            snapshot.mapNotNull { transceiver ->
-                try {
-                    transceiver.getReceiver()
-                } catch (_: IllegalStateException) {
-                    null
-                }
-            }
-        }
-        val snapshot = transceivers(peerConnection)
-        val receivers = fromSnapshot(snapshot)
-        if (receivers.isNotEmpty() || snapshot.isEmpty()) return receivers
-        // Whole snapshot disposed behind us: refresh once so bindings recover on the next event.
-        invalidateTransceiverSnapshot(peerConnection)
-        return fromSnapshot(transceivers(peerConnection))
-    }
-
-    /** Sender wrappers from the cached transceiver snapshot; same identity-stability rationale as [stableReceivers]. */
-    fun stableSenders(peerConnection: PeerConnection): List<RtpSender> {
-        val fromSnapshot = { snapshot: List<RtpTransceiver> ->
-            snapshot.mapNotNull { transceiver ->
-                try {
-                    transceiver.sender
-                } catch (_: IllegalStateException) {
-                    null
-                }
-            }
-        }
-        val snapshot = transceivers(peerConnection)
-        val senders = fromSnapshot(snapshot)
-        if (senders.isNotEmpty() || snapshot.isEmpty()) return senders
-        invalidateTransceiverSnapshot(peerConnection)
-        return fromSnapshot(transceivers(peerConnection))
-    }
-
-    fun videoTransceiverCount(peerConnection: PeerConnection): Int {
-        var count = 0
-        for (transceiver in transceivers(peerConnection)) {
-            if (transceiverMediaTypeOrNull(transceiver) == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) count += 1
-        }
-        return count
-    }
-
-    fun hasAudioTransceiver(peerConnection: PeerConnection): Boolean {
-        for (transceiver in transceivers(peerConnection)) {
-            if (transceiverMediaTypeOrNull(transceiver) == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO) return true
-        }
-        return false
-    }
-
-    /**
-     * Puts the screen [track] on the screen slot's sender, or on a new send-only transceiver
-     * when there is no slot. `addTrack` never reuses a transceiver that has sent before, so a
-     * restarted share would open a new mid past the audio=0/camera=1/screen=2 contract.
-     * The direction steps up the way `addTrack` does it.
-     */
-    fun attachScreenSender(peerConnection: PeerConnection, track: MediaStreamTrack, streamIds: List<String>) {
-        val slot = reusableScreenSlotTransceiver(peerConnection)
-        if (slot == null) {
-            peerConnection.addTransceiver(
-                track,
-                RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, streamIds)
-            )
-        } else {
-            slot.sender.setTrack(track, false)
-            slot.sender.setStreams(streamIds)
-            when (slot.direction) {
-                RtpTransceiver.RtpTransceiverDirection.RECV_ONLY -> slot.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
-                RtpTransceiver.RtpTransceiverDirection.INACTIVE -> slot.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY)
-                else -> {}
-            }
-        }
-        invalidateTransceiverSnapshot(peerConnection)
-    }
-
-    /**
-     * Takes the screen [track] off its sender, which leaves the slot trackless for the next
-     * share. Clearing the streams drops the screen msid from the stop offer, as the Apple stop
-     * does, so the SFU and the peer tear the share down.
-     */
-    fun detachScreenSender(peerConnection: PeerConnection, track: MediaStreamTrack) {
-        val trackId = try {
-            track.id()
-        } catch (_: IllegalStateException) {
-            return
-        }
-        for (sender in stableSenders(peerConnection)) {
-            try {
-                if (sender.track()?.id() != trackId) continue
-                peerConnection.removeTrack(sender)
-                sender.setStreams(emptyList())
-            } catch (_: IllegalStateException) {
-                continue
-            }
-        }
-        invalidateTransceiverSnapshot(peerConnection)
-    }
-
-    /**
-     * Trackless, unstopped video transceiver beyond the camera slot (the reserved group-call
-     * screen slot, or the slot an earlier share left), if one exists.
-     */
-    private fun reusableScreenSlotTransceiver(peerConnection: PeerConnection): RtpTransceiver? {
-        var seenFirstVideo = false
-        for (transceiver in transceivers(peerConnection)) {
-            if (transceiverMediaTypeOrNull(transceiver) != MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) continue
-            if (!seenFirstVideo) {
-                seenFirstVideo = true
-                continue
-            }
-            val reusable = try {
-                !transceiver.isStopped && transceiver.sender.track() == null
-            } catch (_: IllegalStateException) {
-                continue
-            }
-            if (reusable) return transceiver
-        }
-        return null
-    }
-
-    fun firstRemoteCameraTrack(peerConnection: PeerConnection): RTCVideoTrack? {
-        return chooseBestVideoTrack(peerConnection) { id -> !id.startsWith("screen_") }?.let { RTCVideoTrack(it) }
-    }
-
-    fun remoteCameraTrackById(peerConnection: PeerConnection, trackId: String): RTCVideoTrack? {
-        return chooseBestVideoTrack(peerConnection) { id -> id == trackId }?.let { RTCVideoTrack(it) }
-    }
-
-    fun remoteCameraTrackByMid(peerConnection: PeerConnection, mid: String): RTCVideoTrack? {
-        val wantedMid = mid.trim()
-        if (wantedMid.isEmpty()) return null
-        return chooseBestVideoTrack(peerConnection, mid = wantedMid) { id -> !id.startsWith("screen_") }?.let { RTCVideoTrack(it) }
-    }
-
-    fun remoteScreenTrackById(peerConnection: PeerConnection, trackId: String): RTCVideoTrack? {
-        return chooseBestVideoTrack(peerConnection) { id -> id == trackId }?.let { RTCVideoTrack(it) }
-    }
-
-    /// Resolves the screen receiver by transceiver mid. Remote track ids are immutable: the
-    /// contract screen mid's receiver track keeps whatever id it was created with (usually a
-    /// UUID minted before the screen msid appeared), so id/prefix predicates can never match
-    /// it. The SDP tells us which mid carries `screen_<participant>` media; trust the mid.
-    fun remoteScreenTrackByMid(peerConnection: PeerConnection, mid: String): RTCVideoTrack? {
-        val wantedMid = mid.trim()
-        if (wantedMid.isEmpty()) return null
-        return chooseBestVideoTrack(peerConnection, mid = wantedMid) { _ -> true }?.let { RTCVideoTrack(it) }
-    }
-
-    fun firstRemoteScreenTrack(peerConnection: PeerConnection): RTCVideoTrack? {
-        return chooseBestVideoTrack(peerConnection) { id -> id.startsWith("screen_") }?.let { RTCVideoTrack(it) }
-    }
-
-    fun remoteAudioTrackById(peerConnection: PeerConnection, trackId: String): RTCAudioTrack? {
-        return chooseAudioTrack(peerConnection, mid = null) { id -> id == trackId }?.let { RTCAudioTrack(it) }
-    }
-
-    fun remoteAudioTrackByMid(peerConnection: PeerConnection, mid: String): RTCAudioTrack? {
-        val wantedMid = mid.trim()
-        if (wantedMid.isEmpty()) return null
-        return chooseAudioTrack(peerConnection, mid = wantedMid) { _ -> true }?.let { RTCAudioTrack(it) }
-    }
-
-    private fun transceiverMediaTypeOrNull(transceiver: RtpTransceiver): MediaStreamTrack.MediaType? {
-        return try {
-            transceiver.mediaType
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    private fun transceiverMidOrNull(transceiver: RtpTransceiver): String? {
-        return try {
-            transceiver.mid
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    private fun chooseBestVideoTrack(
-        peerConnection: PeerConnection,
-        mid: String? = null,
-        idPredicate: (String) -> Boolean
-    ): VideoTrack? {
-        val snapshot = transceivers(peerConnection)
-        chooseBestVideoTrack(snapshot, mid, idPredicate)?.let { return it }
-        // Every wrapper disposed behind the snapshot means an untracked rotation happened;
-        // refresh once (disposing already-dead wrappers is harmless) so resolution recovers
-        // without waiting for the next rotation event.
-        if (snapshotFullyDisposed(snapshot)) {
-            invalidateTransceiverSnapshot(peerConnection)
-            return chooseBestVideoTrack(transceivers(peerConnection), mid, idPredicate)
-        }
-        return null
-    }
-
-    private fun chooseBestVideoTrack(
-        snapshot: List<RtpTransceiver>,
-        mid: String?,
-        idPredicate: (String) -> Boolean
-    ): VideoTrack? {
-        var fallback: VideoTrack? = null
-        for (transceiver in snapshot) {
-            if (transceiverMediaTypeOrNull(transceiver) != MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) continue
-            if (mid != null && transceiverMidOrNull(transceiver) != mid) continue
-            val track = try {
-                transceiver.getReceiver()?.track() as? VideoTrack
-            } catch (_: IllegalStateException) {
-                continue
-            } ?: continue
-            val id = try {
-                track.id()
-            } catch (_: IllegalStateException) {
-                continue
-            }
-            if (!idPredicate(id)) continue
-            val state = try {
-                track.state()
-            } catch (_: IllegalStateException) {
-                fallback = track
-                continue
-            }
-            if (state == MediaStreamTrack.State.LIVE) return track
-            if (fallback == null) {
-                fallback = track
-            }
-        }
-        return try {
-            fallback?.takeIf { it.state() == MediaStreamTrack.State.LIVE }
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    private fun chooseAudioTrack(
-        peerConnection: PeerConnection,
-        mid: String?,
-        idPredicate: (String) -> Boolean
-    ): AudioTrack? {
-        for (transceiver in transceivers(peerConnection)) {
-            if (transceiverMediaTypeOrNull(transceiver) != MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO) continue
-            if (mid != null && transceiverMidOrNull(transceiver) != mid) continue
-            val track = try {
-                transceiver.getReceiver()?.track() as? AudioTrack
-            } catch (_: IllegalStateException) {
-                continue
-            } ?: continue
-            val id = try {
-                track.id()
-            } catch (_: IllegalStateException) {
-                continue
-            }
-            if (!idPredicate(id)) continue
-            return track
-        }
-        return null
-    }
-
-    private fun snapshotFullyDisposed(snapshot: List<RtpTransceiver>): Boolean {
-        if (snapshot.isEmpty()) return false
-        for (transceiver in snapshot) {
-            if (transceiverMediaTypeOrNull(transceiver) != null) return false
-        }
-        return true
     }
 }

@@ -1,13 +1,10 @@
 import Foundation
 import Testing
 import NeedleTailLogger
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
-#endif
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 /// ICE state changes on a call the host has put on hold (`.held`, set by the host app through
 /// `callState.transition(to: .held(...))`) must be handled like the same changes on a connected call.
 @Suite(.serialized)
@@ -65,7 +62,6 @@ struct HeldCallIceStateTests {
 
         let localIdentity = try await KeyManager().generateSenderIdentity(connectionId: connectionId, secretName: "sender")
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let peerConnection = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
         let delegateWrapper = RTCPeerConnectionDelegateWrapper(

@@ -13,7 +13,7 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 import Foundation
 
 /// Routes captured system audio into the session-wide capture post-processor

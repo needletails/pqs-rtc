@@ -15,8 +15,8 @@
 //  Frame Encrypted VoIP Capabilities
 //
 
-#if canImport(WebRTC)
-import WebRTC
+#if !os(Android)
+import Foundation
 import NeedleTailLogger
 
 final class FrameCryptorDelegate: NSObject, RTCFrameCryptorDelegate, @unchecked Sendable {

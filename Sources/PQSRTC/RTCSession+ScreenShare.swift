@@ -15,9 +15,6 @@
 
 import Foundation
 import BinaryCodable
-#if canImport(WebRTC)
-import WebRTC
-#endif
 
 extension RTCSession {
 
@@ -28,11 +25,9 @@ extension RTCSession {
 
     /// Whether this build can send screen-share system audio to remote participants.
     ///
-    /// On Apple platforms the bundled webrtc-sdk fork exposes
-    /// `RTCDefaultAudioProcessingModule`'s capture post-processing hook, which lets us
-    /// mix ScreenCaptureKit / ReplayKit system audio into the outbound mic capture path
-    /// (no extra SDP m-section needed). Android does not have this wired up yet.
-#if canImport(WebRTC) && !os(Android)
+    /// On Apple platforms ScreenCaptureKit / ReplayKit system audio is mixed into the
+    /// outbound microphone track (no extra SDP m-section needed). Android does not have this wired up yet.
+#if !os(Android)
     public static let supportsScreenShareSystemAudioEgress = true
 #else
     public static let supportsScreenShareSystemAudioEgress = false
@@ -269,13 +264,13 @@ extension RTCSession {
 
 #if os(Android)
         logger.log(level: .info, message: "Adding Android screen share track")
-        guard let projectionResultCode = androidMediaProjectionPermission.readResultCode() else {
+        guard androidMediaProjectionPermission.readResultCode() != nil else {
             throw RTCErrors.mediaError("MediaProjection result not set. Call setAndroidMediaProjectionResult before starting screen share.")
         }
         let metrics = AndroidScreenShareCaptureMetrics.compute(optimizeForVideo: options.optimizeForVideo)
         let captureGeneration = beginPlatformScreenCaptureGeneration()
         let capturedConnectionId = normalizedId
-        rtcClient.setScreenCaptureLifecycleHandlers(
+        androidMedia.setScreenCaptureLifecycleHandlers(
             onCaptureStarted: { [weak self] success in
                 guard success else {
                     Task { await self?.platformScreenCaptureDidFinishUnexpectedly(
@@ -295,14 +290,13 @@ extension RTCSession {
         )
         let screenTrack = try rtcClient.prepareScreenShareSendRecv(
             id: "\(connection.localParticipantId)",
-            resultCode: projectionResultCode,
             width: metrics.width,
             height: metrics.height,
             fps: metrics.fps
         )
         connection.localScreenTrack = screenTrack
         await connectionManager.updateConnection(id: normalizedId, with: connection)
-        if enableEncryption, let screenTrack {
+        if enableEncryption {
             rtcClient.createScreenSenderEncryptedFrame(
                 participant: Self.senderFrameKeyParticipantIdForSetMessageKey(
                     connectionLocalParticipantId: connection.localParticipantId),
@@ -310,7 +304,7 @@ extension RTCSession {
                 trackId: screenTrack.trackId
             )
         }
-#elseif canImport(WebRTC)
+#elseif !os(Android)
         guard !options.shareSystemAudio || Self.supportsScreenShareSystemAudioEgress else {
             throw RTCErrors.mediaError(
                 "Sharing device audio is not available in this WebRTC build. Start screen sharing without Share system audio."
@@ -320,7 +314,7 @@ extension RTCSession {
         if wantsSystemAudio {
             try await beginSystemAudioShareEgress(connectionId: normalizedId, connection: connection)
         }
-        let (screenTrack, updatedConnection): (WebRTC.RTCVideoTrack, RTCConnection)
+        let (screenTrack, updatedConnection): (RTCVideoTrack, RTCConnection)
         do {
             (screenTrack, updatedConnection) = try await createLocalScreenTrack(
                 target: target,
@@ -504,7 +498,7 @@ extension RTCSession {
     public func removeScreenTrackFromStream(connectionId: String) async {
         let normalizedId = connectionId.normalizedConnectionId
         cancelRelayFallbackTimer(connectionId: normalizedId)
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         await endSystemAudioShareEgressIfNeeded(connectionId: normalizedId)
 #endif
 #if os(iOS) || os(Android)
@@ -527,7 +521,7 @@ extension RTCSession {
             for participantId in Array(connection.remoteScreenTracksByParticipantId.keys)
             where Self.conferenceParticipantIdentityKey(participantId) == localParticipantKey {
                 connection.remoteScreenTracksByParticipantId.removeValue(forKey: participantId)
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
                 if let cryptor = connection.screenReceiverCryptorsByParticipantId.removeValue(forKey: participantId) {
                     cryptor.enabled = false
                     cryptor.delegate = nil
@@ -540,7 +534,7 @@ extension RTCSession {
 
 #if os(Android)
         invalidatePlatformScreenCaptureGeneration()
-        rtcClient.clearScreenCaptureLifecycleHandlers()
+        androidMedia.clearScreenCaptureLifecycleHandlers()
         androidMediaProjectionPermission.clear()
         rtcClient.stopScreenCapture()
         connection.localScreenTrack = nil
@@ -548,7 +542,7 @@ extension RTCSession {
             connection.remoteScreenTrack = nil
         }
         await connectionManager.updateConnection(id: normalizedId, with: connection)
-#elseif canImport(WebRTC)
+#elseif !os(Android)
         connection.localScreenTrack?.isEnabled = false
         await prepareAppleScreenSenderCryptorForTrackRemoval(
             from: &connection,
@@ -671,7 +665,7 @@ extension RTCSession {
             return
         }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         let remoteOfferPending = connection.peerConnection.signalingState == .haveRemoteOffer
 #else
         let remoteOfferPending = signalingStateByConnectionId[connection.id.normalizedConnectionId]?.state == .haveRemoteOffer
@@ -791,7 +785,7 @@ extension RTCSession {
             )
         }
         return connection
-#elseif canImport(WebRTC)
+#elseif !os(Android)
         let peerConnection = connection.peerConnection
         let contractMid = ScreenShareGroupCallContract.MediaMid.screen.rawValue
 
@@ -838,12 +832,12 @@ extension RTCSession {
         return roomId.isGroupCall || isGroupCallConnection(roomId)
     }
 
-    #if canImport(WebRTC) && !os(Android)
+    #if !os(Android)
     private func addAppleScreenSender(
-        _ screenTrack: WebRTC.RTCVideoTrack,
+        _ screenTrack: RTCVideoTrack,
         streamId: String,
-        to peerConnection: WebRTC.RTCPeerConnection
-    ) -> WebRTC.RTCRtpSender? {
+        to peerConnection: RTCPeerConnection
+    ) -> RTCRtpSender? {
         if let transceiver = reusableAppleScreenTransceiver(in: peerConnection) {
             transceiver.sender.track = screenTrack
             transceiver.sender.streamIds = [streamId]
@@ -905,8 +899,8 @@ extension RTCSession {
     }
 
     private func removeAppleScreenSender(
-        _ sender: WebRTC.RTCRtpSender,
-        from peerConnection: WebRTC.RTCPeerConnection,
+        _ sender: RTCRtpSender,
+        from peerConnection: RTCPeerConnection,
         connection: RTCConnection
     ) {
         let transceiver = appleTransceiver(for: sender, in: peerConnection)
@@ -938,7 +932,7 @@ extension RTCSession {
         }
     }
 
-    private func isReusableAppleScreenShareTransceiver(_ transceiver: WebRTC.RTCRtpTransceiver) -> Bool {
+    private func isReusableAppleScreenShareTransceiver(_ transceiver: RTCRtpTransceiver) -> Bool {
         guard transceiver.sender.track == nil else { return false }
         switch transceiver.direction {
         case .inactive, .recvOnly:
@@ -948,19 +942,19 @@ extension RTCSession {
         }
     }
 
-    private func isInactiveAppleScreenShareTransceiver(_ transceiver: WebRTC.RTCRtpTransceiver) -> Bool {
+    private func isInactiveAppleScreenShareTransceiver(_ transceiver: RTCRtpTransceiver) -> Bool {
         guard transceiver.sender.track == nil else { return false }
         let hasScreenStreamId = transceiver.sender.streamIds.contains(where: Self.isScreenShareId)
         return hasScreenStreamId && isReusableAppleScreenShareTransceiver(transceiver)
     }
 
-    private func isInactiveDedicatedScreenSlotTransceiver(_ transceiver: WebRTC.RTCRtpTransceiver) -> Bool {
+    private func isInactiveDedicatedScreenSlotTransceiver(_ transceiver: RTCRtpTransceiver) -> Bool {
         transceiver.sender.track == nil && isReusableAppleScreenShareTransceiver(transceiver)
     }
 
     private func reusableAppleScreenTransceiver(
-        in peerConnection: WebRTC.RTCPeerConnection
-    ) -> WebRTC.RTCRtpTransceiver? {
+        in peerConnection: RTCPeerConnection
+    ) -> RTCRtpTransceiver? {
         for transceiver in peerConnection.transceivers where isInactiveAppleScreenShareTransceiver(transceiver) {
             return transceiver
         }
@@ -975,9 +969,9 @@ extension RTCSession {
     }
 
     private func setAppleScreenTransceiverDirection(
-        _ direction: WebRTC.RTCRtpTransceiverDirection,
-        for sender: WebRTC.RTCRtpSender,
-        in peerConnection: WebRTC.RTCPeerConnection,
+        _ direction: RTCRtpTransceiverDirection,
+        for sender: RTCRtpSender,
+        in peerConnection: RTCPeerConnection,
         reason: String
     ) {
         guard let transceiver = appleTransceiver(for: sender, in: peerConnection) else {
@@ -988,21 +982,17 @@ extension RTCSession {
     }
 
     private func setAppleTransceiverDirection(
-        _ direction: WebRTC.RTCRtpTransceiverDirection,
-        transceiver: WebRTC.RTCRtpTransceiver,
+        _ direction: RTCRtpTransceiverDirection,
+        transceiver: RTCRtpTransceiver,
         reason: String
     ) {
-        var error: NSError?
-        transceiver.setDirection(direction, error: &error)
-        if let error {
-            logger.log(level: .warning, message: "Failed to set screen transceiver direction for \(reason): \(error)")
-        }
+        transceiver.setDirection(direction)
     }
 
     private func appleTransceiver(
-        for sender: WebRTC.RTCRtpSender,
-        in peerConnection: WebRTC.RTCPeerConnection
-    ) -> WebRTC.RTCRtpTransceiver? {
+        for sender: RTCRtpSender,
+        in peerConnection: RTCPeerConnection
+    ) -> RTCRtpTransceiver? {
         let senderId = sender.senderId
         let trackId = sender.track?.trackId
         return peerConnection.transceivers.first { transceiver in
@@ -1017,15 +1007,15 @@ extension RTCSession {
 
     // MARK: - Internal: create local screen track
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// Creates the platform-specific capture source + RTCVideoSource, starts feeding
     /// frames, and returns the configured screen track.
     internal func createLocalScreenTrack(
         target: ScreenShareTarget,
         options: ScreenShareOptions = ScreenShareOptions(),
         with connection: RTCConnection
-    ) async throws -> (WebRTC.RTCVideoTrack, RTCConnection) {
-        let videoSource = RTCSession.factory.videoSource()
+    ) async throws -> (RTCVideoTrack, RTCConnection) {
+        let videoSource = RTCSession.factory.screenSource()
 
         let screenTrackId = "\(Self.screenTrackPrefix)\(connection.localParticipantId)_\(connection.id)"
         let screenTrack = RTCSession.factory.videoTrack(with: videoSource, trackId: screenTrackId)
@@ -1155,7 +1145,7 @@ extension RTCSession {
             append(participantId)
         }
 
-        #if canImport(WebRTC)
+        #if !os(Android)
         for participantId in sdpAdvertisedActiveRemoteScreenShareParticipantIds(connection: connection) {
             append(participantId)
         }
@@ -1387,7 +1377,7 @@ extension RTCSession {
         "\(connectionId.normalizedConnectionId)|\(participantKey.lowercased())"
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     func clearRemoteScreenIngressFlatObservation(connectionId: String, participantKey: String) {
         remoteScreenIngressFlatSinceByKey.removeValue(
             forKey: remoteScreenIngressFlatObservationKey(connectionId: connectionId, participantKey: participantKey)
@@ -1459,7 +1449,7 @@ extension RTCSession {
             connection.remoteScreenTracksByParticipantId.contains { participantId, track in
                 guard Self.isPlausibleConferenceScreenShareParticipantId(participantId) else { return false }
                 guard Self.conferenceParticipantIdentityKey(participantId).lowercased() == participantKey else { return false }
-                #if canImport(WebRTC)
+                #if !os(Android)
                 return track.readyState != .ended
                 #else
                 return true
@@ -1468,7 +1458,7 @@ extension RTCSession {
         }
 
         func sdpStillAdvertisesShare(in connection: RTCConnection) -> String? {
-            #if canImport(WebRTC)
+            #if !os(Android)
             guard let remoteSdp = connection.peerConnection.remoteDescription?.sdp,
                   !remoteSdp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             else { return nil }
@@ -1481,7 +1471,7 @@ extension RTCSession {
         }
 
         if connection.remoteScreenShareStopRequestedParticipantKeys.contains(participantKey) {
-            #if canImport(WebRTC)
+            #if !os(Android)
             if let remoteSdp = connection.peerConnection.remoteDescription?.sdp,
                !remoteSdp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let mappedParticipantId = connection.remoteScreenTracksByParticipantId.keys.first(where: {
@@ -1525,7 +1515,7 @@ extension RTCSession {
         return sdpStillAdvertisesShare(in: connection) != nil
     }
 
-    #if canImport(WebRTC)
+    #if !os(Android)
     private func waitForInboundTransportStable(
         connectionId: String,
         timeoutSeconds: Double
@@ -1578,7 +1568,7 @@ extension RTCSession {
             let participantKey = Self.conferenceParticipantIdentityKey(participantId)
             guard participantKey != localKey else { continue }
             connection.remoteScreenTracksByParticipantId.removeValue(forKey: participantId)
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
             if let cryptor = connection.screenReceiverCryptorsByParticipantId.removeValue(forKey: participantId) {
                 cryptor.enabled = false
                 cryptor.delegate = nil
@@ -1601,7 +1591,7 @@ extension RTCSession {
         guard let connection = await connectionManager.findConnection(with: connectionId),
               !connection.remoteScreenShareStopRequestedParticipantKeys.isEmpty
         else { return }
-        #if canImport(WebRTC)
+        #if !os(Android)
         guard let remoteSdp = connection.peerConnection.remoteDescription?.sdp,
               !remoteSdp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }
@@ -1705,7 +1695,7 @@ extension RTCSession {
 
     // MARK: - Screen-share system audio egress lifecycle
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     /// Ensures mid=0 can carry mixed system audio. When the mic was muted we
     /// re-enable the audio sender but suppress mic samples in the capture
     /// post-processor so remotes hear app audio only.
@@ -1768,7 +1758,7 @@ extension RTCSession {
             || systemAudioShareMicWasMutedByConnectionId[normalizedId] != nil else {
             return
         }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         RTCSession.screenShareSystemAudioProcessor.setSuppressMicCapture(false)
         RTCSession.deactivateSystemAudioCaptureProcessing()
 #endif

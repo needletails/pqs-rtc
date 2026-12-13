@@ -1,8 +1,5 @@
 import Foundation
 
-#if canImport(WebRTC) && !os(Android)
-@preconcurrency import WebRTC
-#endif
 
 enum RTCSdpDiagnostics {
     private struct Section {
@@ -90,14 +87,14 @@ enum RTCSdpDiagnostics {
     }
 }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
 enum RTCPeerConnectionMediaDiagnostics {
-    private static func describeTrack(_ track: WebRTC.RTCMediaStreamTrack?) -> String {
+    private static func describeTrack(_ track: RTCMediaStreamTrack?) -> String {
         guard let track else { return "nil" }
         return "\(track.kind):\(track.trackId):enabled=\(track.isEnabled):ready=\(track.readyState.rawValue)"
     }
 
-    static func summary(_ peerConnection: WebRTC.RTCPeerConnection) -> String {
+    static func summary(_ peerConnection: RTCPeerConnection) -> String {
         let transceivers = peerConnection.transceivers.enumerated().map { index, transceiver in
             "#\(index)(media=\(transceiver.mediaType),recv=\(describeTrack(transceiver.receiver.track)),send=\(describeTrack(transceiver.sender.track)))"
         }.joined(separator: ";")

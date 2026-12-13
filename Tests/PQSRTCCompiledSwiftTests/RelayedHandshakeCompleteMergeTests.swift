@@ -8,8 +8,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// SwiftSFU relays a member's post-cipher `.handshakeComplete` `Call` to every other member of
 /// the room. That `Call` is the sender's own (its id, sender, recipients and SDP). Merging it
@@ -51,7 +50,6 @@ struct RelayedHandshakeCompleteMergeTests {
 
     private func makeConnection(call: Call) async throws -> RTCConnection {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
@@ -142,7 +140,7 @@ struct RelayedHandshakeCompleteMergeTests {
         bobCall.signalingIdentityProps = bobProps
         bobCall.frameIdentityProps = bobProps
         bobCall.metadata = try BinaryEncoder().encode(
-            SessionDescription(fromRTC: WebRTC.RTCSessionDescription(type: .offer, sdp: "v=0\r\ns=bob\r\nt=0 0\r\n")))
+            SessionDescription(fromRTC: RTCSessionDescription(type: .offer, sdp: "v=0\r\ns=bob\r\nt=0 0\r\n")))
         #expect(bobCall.id != localCall.id)
 
         let sfuRatchet = MessageRatchet(executor: RatchetExecutor(queue: DispatchQueue(label: "tests.sfu.relayed-handshake")))

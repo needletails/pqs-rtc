@@ -4,8 +4,7 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 /// `createOffer` and `createAnswer` poll for their peer connection to be ready before negotiating.
 /// An offer whose connection is already registered must not pay a polling interval, and an answer
@@ -24,7 +23,6 @@ struct OfferAnswerReadinessWaitTests {
 
     private func makeConnection(call: Call) async throws -> RTCConnection {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed

@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(WebRTC)
-@preconcurrency import WebRTC
-#endif
 
 extension RTCSession {
     func essentialOutboundInFlightCount(for connectionId: String) -> Int {
@@ -49,13 +46,11 @@ extension RTCSession {
         let cfg = sfuAdaptiveConfig(for: connection.call)
         let targets = RTCAdaptiveVideoTargets.survivalTargets(cfg: cfg)
         applyVideoSenderTargets(targets, connection: connection)
-#if os(Android) || canImport(WebRTC)
         adaptiveVideoLastAppliedByConnectionId[connKey] = (
             bitrateBps: targets.maxBitrateBps,
             framerate: targets.maxFramerate,
             scaleResolutionDownBy: targets.scaleResolutionDownBy
         )
-#endif
     }
 
     func applyVideoSenderTargets(_ targets: AdaptiveVideoTargets, connection: RTCConnection) {
@@ -65,7 +60,7 @@ extension RTCSession {
             maxFramerate: targets.maxFramerate,
             scaleResolutionDownBy: targets.scaleResolutionDownBy
         )
-#elseif canImport(WebRTC)
+#else
         for sender in cameraVideoSenders(of: connection) {
             let params = sender.parameters
             guard !params.encodings.isEmpty else { continue }
@@ -76,9 +71,6 @@ extension RTCSession {
             }
             sender.parameters = params
         }
-#else
-        _ = targets
-        _ = connection
 #endif
     }
 }

@@ -20,15 +20,12 @@ import NeedleTailLogger
 #if os(Android)
 import BinaryCodable
 #endif
-#if !os(Android)
-import WebRTC
-#endif
 
 struct SPTVideoTrack {
 #if os(Android)
     let track: RTCVideoTrack
 #elseif !os(Android)
-    let track: WebRTC.RTCVideoTrack
+    let track: RTCVideoTrack
 #endif
 }
 
@@ -135,7 +132,7 @@ extension RTCSession {
 
 #if os(Android)
         await rebindAndroidGroupRemoteParticipantVideoAfterSfuRenegotiationIfNeeded(connectionId: norm)
-#elseif canImport(WebRTC)
+#elseif !os(Android)
         await rebindGroupRemoteParticipantVideoAfterSfuRenegotiationIfNeeded(
             connectionId: norm,
             forceParticipantSinkRefreshWhenTrackIdentityMatches: true
@@ -159,7 +156,7 @@ extension RTCSession {
         guard isGroupCallConnection(connection.id) else { return }
         guard !Self.isTrueOneToOneSfuRoom(call: connection.call) else { return }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         var mutableConnection = connection
         if refreshGroupParticipantCameraTrackBindingIfNeeded(
             connection: &mutableConnection,
@@ -248,7 +245,7 @@ extension RTCSession {
             key.caseInsensitiveCompare(trimmed) == .orderedSame
                 || Self.conferenceParticipantIdentityKey(key) == Self.conferenceParticipantIdentityKey(trimmed)
         }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         if connection.videoReceiverCryptorsByParticipantId.keys.contains(where: matches) {
             return true
         }
@@ -303,16 +300,16 @@ extension RTCSession {
     }
 #endif
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     func remoteParticipantVideoRendererAttachmentValue(
-        track: WebRTC.RTCVideoTrack,
+        track: RTCVideoTrack,
         renderer: RTCVideoRenderWrapper,
-        peerConnection: WebRTC.RTCPeerConnection
+        peerConnection: RTCPeerConnection
     ) -> String {
         var receivingMid: String?
         var fallbackMid: String?
         for transceiver in peerConnection.transceivers where transceiver.mediaType == .video {
-            guard let receiverTrack = transceiver.receiver.track as? WebRTC.RTCVideoTrack else {
+            guard let receiverTrack = transceiver.receiver.track as? RTCVideoTrack else {
                 continue
             }
             guard receiverTrack.trackId == track.trackId else { continue }
@@ -360,8 +357,8 @@ extension RTCSession {
     func resolvedLiveGroupParticipantCameraTrack(
         in connection: RTCConnection,
         participantId: String,
-        mappedTrack: WebRTC.RTCVideoTrack
-    ) -> WebRTC.RTCVideoTrack? {
+        mappedTrack: RTCVideoTrack
+    ) -> RTCVideoTrack? {
         let remoteSdp = connection.peerConnection.remoteDescription?.sdp ?? ""
         let advertisedOwnersByTrackId = Self.advertisedRemoteCameraOwnersByTrackId(in: remoteSdp)
         let participantKey = Self.conferenceParticipantIdentityKey(participantId)
@@ -449,7 +446,7 @@ extension RTCSession {
         }?.key
     }
 
-#elseif canImport(WebRTC) && !os(Android)
+#elseif !os(Android)
     /// Claims a remote camera track for one stable participant identity.
     ///
     /// Group/conference SFU receivers can be observed before the SFU has attached stable stream
@@ -457,7 +454,7 @@ extension RTCSession {
     /// two visible participant tiles once keys or later SDP arrive.
     @discardableResult
     static func claimRemoteCameraTrack(
-        _ track: WebRTC.RTCVideoTrack,
+        _ track: RTCVideoTrack,
         participantId rawParticipantId: String,
         in connection: inout RTCConnection,
         allowReplacingExistingStableOwner: Bool = false
@@ -501,7 +498,7 @@ extension RTCSession {
     }
 
     static func stableRemoteCameraTrackOwner(
-        for track: WebRTC.RTCVideoTrack,
+        for track: RTCVideoTrack,
         in connection: RTCConnection
     ) -> String? {
         connection.remoteVideoTracksByParticipantId.first { participantId, mappedTrack in
@@ -750,7 +747,7 @@ extension RTCSession {
                 Self.conferenceParticipantIdentityKey($0.key)
                     == Self.conferenceParticipantIdentityKey(trimmed)
             }?.value
-        if let storedTrack, storedTrack.platformTrack === liveTrack.platformTrack {
+        if let storedTrack, storedTrack === liveTrack {
             return
         }
 
@@ -860,7 +857,7 @@ extension RTCSession {
             let cachedTrackId = androidResolvedRemoteCameraTrackId(participantId: trimmed, in: connection)
             let storedStableTrackId = storedTrackId ?? cachedTrackId
             let liveStableTrackId = liveTrackId ?? cachedTrackId
-            let platformTracksIdentical = storedTrack.platformTrack === liveTrack.platformTrack
+            let platformTracksIdentical = storedTrack === liveTrack
             let needsMapRefresh = AndroidRemoteVideoTrackAttachPolicy.needsAndroidRemoteCameraConnectionMapRefresh(
                 storedTrackId: storedStableTrackId,
                 liveTrackId: liveStableTrackId,
@@ -946,7 +943,7 @@ extension RTCSession {
             guard ScreenShareAttachPolicy.shouldRebindScreenWrapper(
                 storedTrackId: storedTrack.trackIdIfAvailable,
                 liveTrackId: liveTrack.trackIdIfAvailable,
-                platformTracksIdentical: storedTrack.platformTrack === liveTrack.platformTrack
+                platformTracksIdentical: storedTrack === liveTrack
             ) else {
                 continue
             }
@@ -1252,7 +1249,7 @@ extension RTCSession {
            freshTrack.isLiveVideoTrack,
            !attachTrack.isLiveVideoTrack ||
             AndroidRemoteVideoTrackAttachPolicy.shouldPreferPeerConnectionAttachTrack(
-            mappedTrackPlatformIdenticalToLive: attachTrack.platformTrack === freshTrack.platformTrack
+            mappedTrackPlatformIdenticalToLive: attachTrack === freshTrack
            ) {
             attachTrack = freshTrack
             loggedTrackId = freshTrack.trackIdIfAvailable ?? loggedTrackId
@@ -1605,7 +1602,7 @@ extension RTCSession {
         }
 
         let cachedTrack = connection.remoteVideoTrack
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         let resolvedTrack = resolveOneToOneSfuInboundRemoteCameraVideoTrack(connection: connection)
             ?? Self.resolveLiveInboundCameraVideoTrack(
                 from: connection.peerConnection,
@@ -1723,7 +1720,7 @@ extension RTCSession {
             // - video RTP is arriving (packetsReceived > 0)
             // - but not decoding (framesDecoded == 0) -> likely decrypt/decoder pipeline
             // - or not arriving at all (packetsReceived == 0) -> network/remote sender/ICE path
-            #if canImport(WebRTC)
+            #if !os(Android)
             logRtpStatsSnapshotOnce(
                 connectionId: normalizedId,
                 delayNanoseconds: 2_000_000_000,
@@ -1784,7 +1781,7 @@ extension RTCSession {
             return false
         }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         if refreshGroupParticipantCameraTrackBindingIfNeeded(
             connection: &connection,
             participantId: participantId
@@ -1805,7 +1802,7 @@ extension RTCSession {
             connectionId: normalizedId,
             participantId: participantId
         )
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         var trackForRender = videoTrack
         if let liveTrack = resolvedLiveGroupParticipantCameraTrack(
             in: connection,
@@ -1826,7 +1823,7 @@ extension RTCSession {
         } else if let receiver = Self.resolveLiveInboundCameraVideoReceiver(
             from: connection.peerConnection,
             matchingTrackId: videoTrack.trackId
-        ), let receiverTrack = receiver.track as? WebRTC.RTCVideoTrack,
+        ), let receiverTrack = receiver.track as? RTCVideoTrack,
            receiverTrack.readyState != .ended {
             trackForRender = receiverTrack
         }
@@ -1872,7 +1869,7 @@ extension RTCSession {
         logger.log(level: .info, message: "Remote camera renderer attached for participant=\(participantId) mappedKey=\(mappedKey) trackId=\(videoTrack.trackId) connection=\(normalizedId)")
         startInboundVideoFlowSamplerIfNeeded(connectionId: normalizedId)
 #endif
-        #if canImport(WebRTC)
+        #if !os(Android)
         logRtpStatsSnapshotOnce(
             connectionId: normalizedId,
             delayNanoseconds: 2_000_000_000,
@@ -1938,7 +1935,7 @@ extension RTCSession {
             return
         }
         if connection.remoteVideoTrack == nil {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
             connection.remoteVideoTrack = Self.resolveLiveInboundCameraVideoTrack(
                 from: connection.peerConnection,
                 preferringRemoteParticipantId: oneToOneSfuRemoteTrackOwnerId(connection: connection)
@@ -2054,7 +2051,7 @@ extension RTCSession {
         connectionId: String,
         forceParticipantSinkRefreshWhenTrackIdentityMatches: Bool = false
     ) async {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         let norm = connectionId.normalizedConnectionId
         guard var connection = await connectionManager.findConnection(with: norm) else { return }
         guard isGroupCallConnection(connection.id) else { return }
@@ -2185,7 +2182,7 @@ extension RTCSession {
     /// After SFU placeholder renegotiations transceivers can remain send-only even once the remote
     /// peer publishes `sendrecv` media. WebRTC may never fire `didStartReceivingOn` until the
     /// transceiver direction includes receive.
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     func ensureAppleInboundCameraReceiveAfterSfuRenegotiation(
         connection: RTCConnection,
         remoteSdp: String
@@ -2200,12 +2197,11 @@ extension RTCSession {
         for transceiver in connection.peerConnection.transceivers where transceiver.mediaType == .audio {
             guard transceiver.sender.track != nil else { continue }
             guard transceiver.direction != .sendRecv else { continue }
-            var error: NSError?
             let prior = transceiver.direction
-            transceiver.setDirection(.sendRecv, error: &error)
+            transceiver.setDirection(.sendRecv)
             logger.log(
                 level: .info,
-                message: "Upgraded 1:1 SFU audio transceiver direction \(prior)→sendRecv connection=\(connection.id) error=\(error?.localizedDescription ?? "nil")"
+                message: "Upgraded 1:1 SFU audio transceiver direction \(prior)→sendRecv connection=\(connection.id)"
             )
         }
 
@@ -2227,12 +2223,11 @@ extension RTCSession {
         guard let cameraTransceiver else { return }
         guard cameraTransceiver.direction != .sendRecv else { return }
 
-        var error: NSError?
         let prior = cameraTransceiver.direction
-        cameraTransceiver.setDirection(.sendRecv, error: &error)
+        cameraTransceiver.setDirection(.sendRecv)
         logger.log(
             level: .info,
-            message: "Upgraded 1:1 SFU camera transceiver direction \(prior)→sendRecv after remote published video connection=\(connection.id) trackId=\(cameraTransceiver.receiver.track?.trackId ?? "nil") error=\(error?.localizedDescription ?? "nil")"
+            message: "Upgraded 1:1 SFU camera transceiver direction \(prior)→sendRecv after remote published video connection=\(connection.id) trackId=\(cameraTransceiver.receiver.track?.trackId ?? "nil")"
         )
     }
 
@@ -2297,12 +2292,11 @@ extension RTCSession {
 
             guard transceiver.direction != .sendOnly else { continue }
 
-            var error: NSError?
             let prior = transceiver.direction
-            transceiver.setDirection(.sendOnly, error: &error)
+            transceiver.setDirection(.sendOnly)
             logger.log(
                 level: .info,
-                message: "Restored SFU screen transceiver direction \(prior)→sendOnly \(context) connection=\(connection.id) mid=\(transceiver.mid) error=\(error?.localizedDescription ?? "nil")"
+                message: "Restored SFU screen transceiver direction \(prior)→sendOnly \(context) connection=\(connection.id) mid=\(transceiver.mid)"
             )
         }
     }
@@ -2359,12 +2353,11 @@ extension RTCSession {
                 transceiverDirection: transceiver.direction
             ) else { continue }
 
-            var error: NSError?
             let prior = transceiver.direction
-            transceiver.setDirection(.recvOnly, error: &error)
+            transceiver.setDirection(.recvOnly)
             logger.log(
                 level: .info,
-                message: "Upgraded SFU screen transceiver direction \(prior)→recvOnly after remote published screen connection=\(connection.id) mid=\(mid) trackId=\(transceiver.receiver.track?.trackId ?? "nil") error=\(error?.localizedDescription ?? "nil")"
+                message: "Upgraded SFU screen transceiver direction \(prior)→recvOnly after remote published screen connection=\(connection.id) mid=\(mid) trackId=\(transceiver.receiver.track?.trackId ?? "nil")"
             )
         }
 
@@ -2427,12 +2420,11 @@ extension RTCSession {
 
             guard transceiver.direction != .inactive else { continue }
 
-            var error: NSError?
             let prior = transceiver.direction
-            transceiver.setDirection(.inactive, error: &error)
+            transceiver.setDirection(.inactive)
             logger.log(
                 level: .info,
-                message: "Deactivated stale SFU screen transceiver direction \(prior)→inactive connection=\(connection.id) mid=\(mid) trackId=\(track.trackId) error=\(error?.localizedDescription ?? "nil")"
+                message: "Deactivated stale SFU screen transceiver direction \(prior)→inactive connection=\(connection.id) mid=\(mid) trackId=\(track.trackId)"
             )
         }
     }
@@ -2521,7 +2513,7 @@ extension RTCSession {
 
     /// Rebinds screen-share sender/receiver cryptors and track mappings after decode stalls.
     public func recoverInboundRemoteScreenAfterDecodeStall(connectionId: String) async {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         guard await isConnectionStillActiveForRecovery(connectionId) else { return }
         guard let connection = await connectionManager.findConnection(with: connectionId) else { return }
 
@@ -2599,7 +2591,7 @@ extension RTCSession {
     /// rebinding cannot assemble frames that downlink loss is destroying, and the reset decoder
     /// just forces another large keyframe through the same lossy path (the 15–20s stall loop).
     public func nudgeInboundRemoteVideoKeyframeAfterStarvation(connectionId: String) async {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         guard await isConnectionStillActiveForRecovery(connectionId) else { return }
         let norm = connectionId.normalizedConnectionId
         guard var connection = await connectionManager.findConnection(with: norm) else { return }
@@ -2623,7 +2615,7 @@ extension RTCSession {
 
     /// Rebinds receiver FrameCryptors and the main remote renderer after decode stalls while RTP ingress continues.
     public func recoverInboundRemoteVideoAfterDecodeStall(connectionId: String) async {
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         guard await isConnectionStillActiveForRecovery(connectionId) else { return }
         let norm = connectionId.normalizedConnectionId
         guard var connection = await connectionManager.findConnection(with: norm) else { return }
@@ -2643,14 +2635,14 @@ extension RTCSession {
 #endif
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     /// Toggles inbound remote camera tracks to restart a stuck WebRTC decode pipeline while the
     /// negotiated track id and receiver wrapper stay stable.
     private func pulseInboundRemoteCameraTracksForDecodeRecovery(
         connection: inout RTCConnection,
         participantId: String? = nil
     ) {
-        var tracks: [WebRTC.RTCVideoTrack] = []
+        var tracks: [RTCVideoTrack] = []
         if let participantId,
            let binding = remoteCameraTrackBinding(in: connection, participantId: participantId),
            binding.track.readyState != .ended {
@@ -2689,12 +2681,12 @@ extension RTCSession {
     }
 #endif
 
-#if canImport(WebRTC)
+#if !os(Android)
     /// True only for a renderer-level rebind signal. Apple receiver wrapper identity is ignored
     /// because track replacement is handled by caller-side track id checks.
     private func inboundRemoteVideoRendererRebindNeeded(
         connection: RTCConnection,
-        liveTrack: WebRTC.RTCVideoTrack
+        liveTrack: RTCVideoTrack
     ) -> Bool {
         guard Self.resolveLiveInboundCameraVideoReceiver(from: connection.peerConnection) != nil else {
             return false
@@ -2717,16 +2709,16 @@ extension RTCSession {
     static func resolveLiveGroupParticipantCameraTrack(
         storedTrackId: String,
         advertisedTrackIds: Set<String> = [],
-        in peerConnection: WebRTC.RTCPeerConnection
-    ) -> WebRTC.RTCVideoTrack? {
+        in peerConnection: RTCPeerConnection
+    ) -> RTCVideoTrack? {
         let trimmedTrackId = storedTrackId.trimmingCharacters(in: .whitespacesAndNewlines)
         let candidateTrackIds = Set(([trimmedTrackId] + Array(advertisedTrackIds)).filter { !$0.isEmpty })
         guard !candidateTrackIds.isEmpty else { return nil }
 
-        var receivingMatch: WebRTC.RTCVideoTrack?
-        var fallbackMatch: WebRTC.RTCVideoTrack?
+        var receivingMatch: RTCVideoTrack?
+        var fallbackMatch: RTCVideoTrack?
         for transceiver in peerConnection.transceivers where transceiver.mediaType == .video {
-            guard let track = transceiver.receiver.track as? WebRTC.RTCVideoTrack else { continue }
+            guard let track = transceiver.receiver.track as? RTCVideoTrack else { continue }
             if Self.isScreenShareId(track.trackId) { continue }
             if track.readyState == .ended { continue }
             guard candidateTrackIds.contains(track.trackId) else { continue }
@@ -2739,7 +2731,7 @@ extension RTCSession {
     }
 
     /// True when the transceiver can receive remote media (not stopped/inactive).
-    static func isAppleTransceiverReceivingRemoteMedia(_ transceiver: WebRTC.RTCRtpTransceiver) -> Bool {
+    static func isAppleTransceiverReceivingRemoteMedia(_ transceiver: RTCRtpTransceiver) -> Bool {
         switch transceiver.direction {
         case .recvOnly, .sendRecv:
             return true
@@ -2754,19 +2746,19 @@ extension RTCSession {
     static func resolveLiveGroupParticipantScreenTrack(
         storedTrackId: String,
         participantId: String,
-        in peerConnection: WebRTC.RTCPeerConnection,
+        in peerConnection: RTCPeerConnection,
         cameraTrackIds: Set<String>,
         activeIncomingScreenMids: Set<String> = []
-    ) -> WebRTC.RTCVideoTrack? {
+    ) -> RTCVideoTrack? {
         let trimmedTrackId = storedTrackId.trimmingCharacters(in: .whitespacesAndNewlines)
         let participantKey = conferenceParticipantIdentityKey(participantId)
         let contractMid = ScreenShareGroupCallContract.MediaMid.screen.rawValue
-        var contractScreenMatch: WebRTC.RTCVideoTrack?
-        var explicitScreenMatch: WebRTC.RTCVideoTrack?
-        var storedIdMatch: WebRTC.RTCVideoTrack?
+        var contractScreenMatch: RTCVideoTrack?
+        var explicitScreenMatch: RTCVideoTrack?
+        var storedIdMatch: RTCVideoTrack?
 
         for transceiver in peerConnection.transceivers where transceiver.mediaType == .video {
-            guard let track = transceiver.receiver.track as? WebRTC.RTCVideoTrack,
+            guard let track = transceiver.receiver.track as? RTCVideoTrack,
                   track.readyState != .ended
             else { continue }
             if cameraTrackIds.contains(track.trackId) { continue }
@@ -2802,13 +2794,13 @@ extension RTCSession {
     /// True when WebRTC exposes a non-`screen_*` native track id on an SDP section that is
     /// explicitly active as the SFU screen-share relay.
     static func isLiveTrackOnActiveScreenRelayMid(
-        _ track: WebRTC.RTCVideoTrack,
-        in peerConnection: WebRTC.RTCPeerConnection,
+        _ track: RTCVideoTrack,
+        in peerConnection: RTCPeerConnection,
         activeIncomingScreenMids: Set<String>
     ) -> Bool {
         guard !activeIncomingScreenMids.isEmpty else { return false }
         for transceiver in peerConnection.transceivers where transceiver.mediaType == .video {
-            guard let liveTrack = transceiver.receiver.track as? WebRTC.RTCVideoTrack else { continue }
+            guard let liveTrack = transceiver.receiver.track as? RTCVideoTrack else { continue }
             guard liveTrack === track || liveTrack.trackId == track.trackId else { continue }
             let mid = transceiver.mid.trimmingCharacters(in: .whitespacesAndNewlines)
             guard activeIncomingScreenMids.contains(mid) else { continue }
@@ -2818,19 +2810,19 @@ extension RTCSession {
     }
 
     /// First non-screen, non-ended camera receiver on the peer connection.
-    static func resolveLiveInboundCameraVideoReceiver(from pc: WebRTC.RTCPeerConnection) -> WebRTC.RTCRtpReceiver? {
+    static func resolveLiveInboundCameraVideoReceiver(from pc: RTCPeerConnection) -> RTCRtpReceiver? {
         resolveLiveInboundCameraVideoReceiver(from: pc, matchingTrackId: nil)
     }
 
     static func resolveLiveInboundCameraVideoReceiver(
-        from pc: WebRTC.RTCPeerConnection,
+        from pc: RTCPeerConnection,
         matchingTrackId: String?
-    ) -> WebRTC.RTCRtpReceiver? {
+    ) -> RTCRtpReceiver? {
         let trimmedTrackId = matchingTrackId?.trimmingCharacters(in: .whitespacesAndNewlines)
-        var receivingMatch: WebRTC.RTCRtpReceiver?
-        var fallbackMatch: WebRTC.RTCRtpReceiver?
+        var receivingMatch: RTCRtpReceiver?
+        var fallbackMatch: RTCRtpReceiver?
         for t in pc.transceivers where t.mediaType == .video {
-            guard let track = t.receiver.track as? WebRTC.RTCVideoTrack else { continue }
+            guard let track = t.receiver.track as? RTCVideoTrack else { continue }
             if Self.isScreenShareId(track.trackId) { continue }
             if track.readyState == .ended { continue }
             if let trimmedTrackId, !trimmedTrackId.isEmpty, track.trackId != trimmedTrackId { continue }
@@ -2843,7 +2835,7 @@ extension RTCSession {
             return receivingMatch ?? fallbackMatch
         }
         for r in pc.receivers {
-            guard let track = r.track as? WebRTC.RTCVideoTrack else { continue }
+            guard let track = r.track as? RTCVideoTrack else { continue }
             if Self.isScreenShareId(track.trackId) { continue }
             if track.readyState == .ended { continue }
             if let trimmedTrackId, !trimmedTrackId.isEmpty, track.trackId != trimmedTrackId { continue }
@@ -2854,15 +2846,15 @@ extension RTCSession {
 #endif
 
     /// First non-screen, non-ended video track exposed by the peer connection's video transceivers / receivers.
-    static func resolveLiveInboundCameraVideoTrack(from pc: WebRTC.RTCPeerConnection) -> WebRTC.RTCVideoTrack? {
+    static func resolveLiveInboundCameraVideoTrack(from pc: RTCPeerConnection) -> RTCVideoTrack? {
         for t in pc.transceivers where t.mediaType == .video {
-            guard let track = t.receiver.track as? WebRTC.RTCVideoTrack else { continue }
+            guard let track = t.receiver.track as? RTCVideoTrack else { continue }
             if Self.isScreenShareId(track.trackId) { continue }
             if track.readyState == .ended { continue }
             return track
         }
         for r in pc.receivers {
-            guard let track = r.track as? WebRTC.RTCVideoTrack else { continue }
+            guard let track = r.track as? RTCVideoTrack else { continue }
             if Self.isScreenShareId(track.trackId) { continue }
             if track.readyState == .ended { continue }
             return track
@@ -2880,10 +2872,10 @@ extension RTCSession {
     /// that actually carries inbound RTP. Falls back to the positional resolver when the SDP does
     /// not (yet) advertise any remote-owned camera track.
     static func resolveLiveInboundCameraVideoTrack(
-        from pc: WebRTC.RTCPeerConnection,
+        from pc: RTCPeerConnection,
         preferringRemoteParticipantId remoteParticipantId: String?
-    ) -> WebRTC.RTCVideoTrack? {
-#if canImport(WebRTC) && !os(Android)
+    ) -> RTCVideoTrack? {
+#if !os(Android)
         if let remoteParticipantId,
            let owned = resolveAdvertisedRemoteOwnedCameraVideoTrack(
             in: pc,
@@ -2895,14 +2887,14 @@ extension RTCSession {
         return resolveLiveInboundCameraVideoTrack(from: pc)
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     /// Live, non-screen video receiver track that the remote SDP advertises (via msid stream
     /// label / track label) as owned by `remoteParticipantId`. Returns `nil` when the SDP does not
     /// advertise a remote-owned camera track or no live receiver carries one.
     static func resolveAdvertisedRemoteOwnedCameraVideoTrack(
-        in pc: WebRTC.RTCPeerConnection,
+        in pc: RTCPeerConnection,
         remoteParticipantId: String
-    ) -> WebRTC.RTCVideoTrack? {
+    ) -> RTCVideoTrack? {
         let remoteKey = conferenceParticipantIdentityKey(remoteParticipantId)
         guard !remoteKey.isEmpty else { return nil }
         guard let remoteSdp = pc.remoteDescription?.sdp else { return nil }
@@ -2913,7 +2905,7 @@ extension RTCSession {
         )
         guard !ownedTrackIds.isEmpty else { return nil }
         for t in pc.transceivers where t.mediaType == .video {
-            guard let track = t.receiver.track as? WebRTC.RTCVideoTrack,
+            guard let track = t.receiver.track as? RTCVideoTrack,
                   track.readyState != .ended,
                   !isScreenShareId(track.trackId),
                   ownedTrackIds.contains(track.trackId)
@@ -2921,7 +2913,7 @@ extension RTCSession {
             return track
         }
         for r in pc.receivers {
-            guard let track = r.track as? WebRTC.RTCVideoTrack,
+            guard let track = r.track as? RTCVideoTrack,
                   track.readyState != .ended,
                   !isScreenShareId(track.trackId),
                   ownedTrackIds.contains(track.trackId)
@@ -2966,7 +2958,7 @@ extension RTCSession {
 
         var track = binding.track
         let activeIncomingScreenMids: Set<String>
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         if isGroupCallConnection(normalizedId) {
             activeIncomingScreenMids = {
                 guard let remoteSdp = connection.peerConnection.remoteDescription?.sdp else { return [] }
@@ -3038,7 +3030,7 @@ extension RTCSession {
     private func remoteScreenTrackBinding(
         in connection: RTCConnection,
         participantId: String
-    ) -> (key: String, track: WebRTC.RTCVideoTrack)? {
+    ) -> (key: String, track: RTCVideoTrack)? {
         if let exact = connection.remoteScreenTracksByParticipantId[participantId] {
             return (participantId, exact)
         }
@@ -3130,7 +3122,7 @@ extension RTCSession {
     private func remoteCameraTrackBinding(
         in connection: RTCConnection,
         participantId: String
-    ) -> (key: String, track: WebRTC.RTCVideoTrack)? {
+    ) -> (key: String, track: RTCVideoTrack)? {
         if let exact = connection.remoteVideoTracksByParticipantId[participantId] {
             return (participantId, exact)
         }
@@ -3229,7 +3221,7 @@ extension RTCSession {
             )
         )
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         if refreshGroupParticipantCameraTrackBindingIfNeeded(
             connection: &connection,
             participantId: trimmedParticipantId
@@ -3292,7 +3284,7 @@ extension RTCSession {
             }
         }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         logRtpStatsSnapshotOnce(
             connectionId: norm,
             delayNanoseconds: 2_000_000_000,
@@ -3320,7 +3312,7 @@ extension RTCSession {
         return true
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     private func inboundVideoReceiverCryptorIsEnabled(
         connection: RTCConnection,
         participantId: String
@@ -3420,7 +3412,7 @@ extension RTCSession {
             refreshed.remoteVideoTracksByParticipantId[owner] = liveTrack
         }
         await connectionManager.updateConnection(id: normalizedId, with: refreshed)
-#elseif canImport(WebRTC)
+#elseif !os(Android)
         guard let liveTrack = resolveOneToOneSfuInboundRemoteCameraVideoTrack(connection: refreshed)
             ?? Self.resolveLiveInboundCameraVideoTrack(
                 from: refreshed.peerConnection,
@@ -3446,7 +3438,7 @@ extension RTCSession {
 
         let norm = call.sharedCommunicationId.normalizedConnectionId
         guard var connection = await connectionManager.findConnection(with: call.sharedCommunicationId) else { return }
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         let resolved = resolveOneToOneSfuInboundRemoteCameraVideoTrack(connection: connection)
             ?? Self.resolveLiveInboundCameraVideoTrack(
                 from: connection.peerConnection,
@@ -3500,7 +3492,7 @@ extension RTCSession {
         if let previousTrackId, let resolvedTrackId, previousTrackId == resolvedTrackId {
             return
         }
-#elseif canImport(WebRTC) && !os(Android)
+#elseif !os(Android)
         if let previous, previous.trackId == resolvedTrackId, previous === resolved {
             if !inboundRemoteVideoRendererRebindNeeded(connection: connection, liveTrack: resolved) {
                 return
@@ -3518,7 +3510,7 @@ extension RTCSession {
         )
 
         let rendererRebindNeeded: Bool
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
         rendererRebindNeeded = inboundRemoteVideoRendererRebindNeeded(connection: connection, liveTrack: resolved)
 #else
         rendererRebindNeeded = false
@@ -3574,7 +3566,7 @@ extension RTCSession {
 
         await connectionManager.updateConnection(id: connection.id, with: connection)
 
-        #if canImport(WebRTC)
+        #if !os(Android)
         logRtpStatsSnapshotOnce(
             connectionId: norm,
             delayNanoseconds: 2_000_000_000,
@@ -3588,6 +3580,7 @@ extension RTCSession {
             teardownConnectionIdKey(connectionId))
     }
 
+#if !os(Android)
     /// Creates a local video track with proper error handling and validation
     /// - Parameter connection: The connection to add the video track to
     /// - Returns: Tuple containing the video track and updated connection
@@ -3597,17 +3590,6 @@ extension RTCSession {
         
         var updatedConnection = connection
         
-#if os(Android)
-        let videoSource = self.rtcClient.createVideoSource()
-        let videoTrack = self.rtcClient.createVideoTrack(id: connection.id, videoSource)
-        
-        // Update connection in manager
-        let manager = connectionManager as RTCConnectionManager
-        await manager.updateConnection(id: connection.id, with: updatedConnection)
-        
-        logger.log(level: .info, message: "Successfully created local video track for connection: \(connection.id), track: \(videoTrack.trackId)")
-        return (.init(track: videoTrack), updatedConnection)
-#elseif canImport(WebRTC)
         // Create video source
         let videoSource = RTCSession.factory.videoSource()
         // Create video track
@@ -3633,12 +3615,8 @@ extension RTCSession {
         
         logger.log(level: .info, message: "Successfully created local video track for connection: \(connection.id)")
         return (.init(track: videoTrack), updatedConnection)
-#else
-        throw RTCErrors.mediaError("Unsupported platform for local video track creation")
-#endif
     }
 
-#if canImport(WebRTC)
     /// Rebuilds the local video sender pipeline by creating a fresh `RTCVideoSource` + `RTCVideoTrack`
     /// and re-binding the existing capture wrapper delegate to the new source.
     ///
@@ -3718,7 +3696,7 @@ extension RTCSession {
             return
         }
 #if !os(Android)
-        await setTrackEnabled(WebRTC.RTCVideoTrack.self, isEnabled: isEnabled, with: connection)
+        await setTrackEnabled(RTCVideoTrack.self, isEnabled: isEnabled, with: connection)
         // Adaptive sender control should only run for SFU group calls while video is enabled.
         if connection.id.isGroupCall {
             if isEnabled {
@@ -3788,7 +3766,7 @@ extension RTCSession {
     func setTrackEnabled<T: RTCMediaStreamTrack>(_ type: T.Type, isEnabled: Bool, with connection: RTCConnection) async {
         // Prefer `senders` — some stacks attach local tracks there before transceiver.sender.track is wired.
         var applied = Set<ObjectIdentifier>()
-#if canImport(WebRTC)
+#if !os(Android)
         var audioEncoderMuteApplied = false
 #endif
         for sender in connection.peerConnection.senders {
@@ -3803,9 +3781,9 @@ extension RTCSession {
             track.isEnabled = isEnabled
             applied.insert(id)
         }
-#if canImport(WebRTC)
+#if !os(Android)
         // Cached local track can diverge from `sender.track` reference in some negotiation paths; always sync it for video.
-        if T.self == WebRTC.RTCVideoTrack.self, let local = connection.localVideoTrack {
+        if T.self == RTCVideoTrack.self, let local = connection.localVideoTrack {
             if let track = local as? T {
                 let oid = ObjectIdentifier(track)
                 if !applied.contains(oid) {
@@ -3815,7 +3793,7 @@ extension RTCSession {
             }
         }
         // Audio: keep cached mic track in sync, and drive RTP sender encodings — some WebRTC builds keep uplink active when only `track.isEnabled` is toggled.
-        if T.self == WebRTC.RTCAudioTrack.self {
+        if T.self == RTCAudioTrack.self {
             if let local = connection.localAudioTrack, let track = local as? T {
                 let oid = ObjectIdentifier(track)
                 if !applied.contains(oid) {
@@ -3837,8 +3815,8 @@ extension RTCSession {
         }
 #endif
         var shouldWarnNoTrackTouches = applied.isEmpty
-#if canImport(WebRTC)
-        if T.self == WebRTC.RTCAudioTrack.self, audioEncoderMuteApplied {
+#if !os(Android)
+        if T.self == RTCAudioTrack.self, audioEncoderMuteApplied {
             shouldWarnNoTrackTouches = false
         }
 #endif

@@ -4,9 +4,6 @@ import NeedleTailLogger
 
 @testable import PQSRTC
 
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
-#endif
 
     @Suite(.serialized)
 struct RTCSessionStateHandlingTests {
@@ -312,14 +309,13 @@ struct RTCSessionStateHandlingTests {
         #expect(dequeB == nil)
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     private enum PrePcStateStreamTestError: Error {
         case peerConnectionCreationFailed
     }
 
     private func makePeerConnectionForStateOrderingTest() throws -> RTCPeerConnection {
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw PrePcStateStreamTestError.peerConnectionCreationFailed

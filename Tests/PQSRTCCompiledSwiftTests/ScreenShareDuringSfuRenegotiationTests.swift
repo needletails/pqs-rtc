@@ -1,8 +1,7 @@
 import Foundation
 import Testing
 import DoubleRatchetKit
-#if canImport(WebRTC) && !os(Android)
-import WebRTC
+#if !os(Android)
 
 @testable import PQSRTC
 
@@ -69,7 +68,6 @@ struct ScreenShareDuringSfuRenegotiationTests {
         let clientPC = connection.peerConnection
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let sfuPC = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
         defer { sfuPC.close() }
 
@@ -97,7 +95,7 @@ struct ScreenShareDuringSfuRenegotiationTests {
         try await sfuPC.setLocalDescription(sfuOffer)
         let sfuOfferSdp = sfuOffer.sdp
         _ = try await session.setRemote(
-            sdp: WebRTC.RTCSessionDescription(type: .offer, sdp: sfuOfferSdp),
+            sdp: RTCSessionDescription(type: .offer, sdp: sfuOfferSdp),
             call: connection.call
         )
         #expect(clientPC.signalingState == .haveRemoteOffer)

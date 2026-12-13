@@ -16,7 +16,7 @@
 //
 
 #if !os(Android)
-@preconcurrency import WebRTC
+import AVFoundation
 import CoreFoundation
 import CoreVideo
 import NeedleTailLogger

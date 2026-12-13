@@ -36,12 +36,12 @@ import androidx.compose.ui.viewinterop.__
 /// view into an `RTCSession`.
 public struct AndroidLocalVideoCompose: ContentComposer {
     
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let captureView: AndroidPreviewCaptureView
     private let onDisposeCallback: () -> Void
     
     public init(
-        client: AndroidRTCClient,
+        client: AndroidCallMedia,
         captureView: AndroidPreviewCaptureView,
         onDispose: @escaping () -> Void) {
             self.client = client
@@ -97,10 +97,10 @@ public struct AndroidLocalVideoCompose: ContentComposer {
 /// assigned externally by the controller. This is the Android equivalent of
 /// `SampleCaptureView` on Apple.
 public struct AndroidRemoteVideoCompose: ContentComposer {
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let captureView: AndroidSampleCaptureView
 
-    public init(client: AndroidRTCClient, captureView: AndroidSampleCaptureView) {
+    public init(client: AndroidCallMedia, captureView: AndroidSampleCaptureView) {
         self.client = client
         self.captureView = captureView
     }
@@ -111,7 +111,6 @@ public struct AndroidRemoteVideoCompose: ContentComposer {
 
         androidx.compose.runtime.DisposableEffect(renderer) {
             onDispose {
-                client.removeRenderer(renderer)
                 AndroidRTCViewSupport.clearRendererImage(renderer: renderer)
                 client.safeReleaseRenderer(renderer)
             }
@@ -146,13 +145,13 @@ public struct AndroidRemoteVideoCompose: ContentComposer {
 /// Compose view that renders a remote screen share as a dominant tile with a "Presenting" badge.
 public struct AndroidScreenShareCompose: ContentComposer {
 
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let captureView: AndroidSampleCaptureView
     private let presenterName: String
     private let onSurfaceLayout: () -> Void
 
     public init(
-        client: AndroidRTCClient,
+        client: AndroidCallMedia,
         captureView: AndroidSampleCaptureView,
         presenterName: String = "Presenting",
         onSurfaceLayout: @escaping () -> Void = {}
@@ -177,7 +176,7 @@ public struct AndroidScreenShareCompose: ContentComposer {
             androidx.compose.ui.viewinterop.AndroidView(
                 factory: { ctx in
                     _ = client.safelyInitializeSurfaceRenderer(renderer, mirror: false)
-                    renderer.setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                    renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
                     captureView.rendererDidInitialize()
                     let container = AndroidRTCViewSupport.aspectFitContainer(renderer: renderer)
                     AndroidRTCViewSupport.detachFromParent(view: container)
@@ -218,7 +217,7 @@ public struct AndroidScreenShareCompose: ContentComposer {
 /// is performed by `AndroidVideoCallController`.
 public struct AndroidRemoteGridCompose: ContentComposer {
     
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let remoteCaptureViews: [AndroidSampleCaptureView]
     private let raisedHandFlags: [Bool]
     private let prefersAspectFit: Bool
@@ -243,7 +242,7 @@ public struct AndroidRemoteGridCompose: ContentComposer {
     private let onDispose: () -> Void
     
     public init(
-        client: AndroidRTCClient,
+        client: AndroidCallMedia,
         remoteCaptureViews: [AndroidSampleCaptureView],
         raisedHandFlags: [Bool] = [],
         prefersAspectFit: Bool = true,
@@ -824,14 +823,14 @@ fileprivate final class AndroidVideoCallResources {
     var hasPublishedAssignedRemote = false
     /// Drops overlapping `tilesDidChange` visible-grid refreshes.
     var visibleRemoteGridRefreshGeneration: UInt = 0
-    private let _client: AndroidRTCClient
+    private let _client: AndroidCallMedia
 
     init(session: RTCSession, remoteCount: Int) {
-        self._client = session.rtcClient
+        self._client = session.androidMedia
         self.controller = AndroidVideoCallController(session: session)
-        self.localCaptureView = AndroidCaptureViewFactory.createPreviewCaptureView(client: session.rtcClient)
+        self.localCaptureView = AndroidCaptureViewFactory.createPreviewCaptureView(client: session.androidMedia)
         self.localCaptureView.setMirror(PQSRTCCallUIPreferences.resolvedLocalVideoMirroredEnabled())
-        self.remoteCaptureViews = Self.makeRemoteCaptureViews(client: session.rtcClient, count: remoteCount)
+        self.remoteCaptureViews = Self.makeRemoteCaptureViews(client: session.androidMedia, count: remoteCount)
     }
 
     func ensureRemoteCapacity(atLeast remoteCount: Int) {
@@ -913,7 +912,7 @@ fileprivate final class AndroidVideoCallResources {
     }
 
     private static func makeRemoteCaptureViews(
-        client: AndroidRTCClient,
+        client: AndroidCallMedia,
         count: Int
     ) -> [AndroidSampleCaptureView] {
         guard count > 0 else { return [] }
@@ -957,12 +956,12 @@ fileprivate enum AndroidVideoCallResourceStore {
 ///
 /// This is the SwiftUI-facing wrapper around `AndroidLocalVideoCompose`.
 public struct AndroidLocalVideoView: View {
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let captureView: AndroidPreviewCaptureView
     private let onDispose: () -> Void
     
     public init(
-        client: AndroidRTCClient,
+        client: AndroidCallMedia,
         captureView: AndroidPreviewCaptureView,
         onDispose: @escaping () -> Void
     ) {
@@ -984,10 +983,10 @@ public struct AndroidLocalVideoView: View {
 
 /// SwiftUI wrapper for remote video rendering.
 public struct AndroidRemoteVideoView: View {
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let captureView: AndroidSampleCaptureView
 
-    public init(client: AndroidRTCClient, captureView: AndroidSampleCaptureView) {
+    public init(client: AndroidCallMedia, captureView: AndroidSampleCaptureView) {
         self.client = client
         self.captureView = captureView
     }
@@ -1001,7 +1000,7 @@ public struct AndroidRemoteVideoView: View {
 
 /// SwiftUI wrapper that hosts a grid of remote video renderers.
 public struct AndroidRemoteGrid: View {
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let remoteCaptureViews: [AndroidSampleCaptureView]
     private let raisedHandFlags: [Bool]
     private let prefersAspectFit: Bool
@@ -1014,7 +1013,7 @@ public struct AndroidRemoteGrid: View {
     private let onDispose: () -> Void
     
     public init(
-        client: AndroidRTCClient,
+        client: AndroidCallMedia,
         remoteCaptureViews: [AndroidSampleCaptureView],
         raisedHandFlags: [Bool] = [],
         prefersAspectFit: Bool = true,
@@ -1067,13 +1066,13 @@ public struct AndroidRemoteGrid: View {
 
 /// SwiftUI wrapper that renders a remote screen share tile.
 public struct AndroidScreenShareView: View {
-    private let client: AndroidRTCClient
+    private let client: AndroidCallMedia
     private let captureView: AndroidSampleCaptureView
     private let presenterName: String
     private let onSurfaceLayout: () -> Void
 
     public init(
-        client: AndroidRTCClient,
+        client: AndroidCallMedia,
         captureView: AndroidSampleCaptureView,
         presenterName: String = "Presenting",
         onSurfaceLayout: @escaping () -> Void = {}
@@ -1284,7 +1283,7 @@ public struct AndroidVideoCallView: View {
                     VStack(spacing: 0) {
                         if hasActiveRemoteScreenShare {
                             AndroidScreenShareView(
-                                client: session.rtcClient,
+                                client: session.androidMedia,
                                 captureView: resources.screenCaptureView,
                                 onSurfaceLayout: {
                                     Task { @MainActor in
@@ -1307,7 +1306,7 @@ public struct AndroidVideoCallView: View {
                             TabView(selection: $currentRemotePage) {
                                 ForEach(Array(remotePages.enumerated()), id: \.offset) { idx, remotes in
                                     AndroidRemoteGrid(
-                                        client: session.rtcClient,
+                                        client: session.androidMedia,
                                         remoteCaptureViews: remotes,
                                         raisedHandFlags: raisedHandFlags(for: remotes, allViews: displayedRemoteCaptureViews),
                                         prefersAspectFit: remotePrefersAspectFit,
@@ -1337,7 +1336,7 @@ public struct AndroidVideoCallView: View {
                             }
                         } else {
                             AndroidRemoteGrid(
-                                client: session.rtcClient,
+                                client: session.androidMedia,
                                 remoteCaptureViews: displayedRemoteCaptureViews,
                                 raisedHandFlags: raisedHandFlags(for: displayedRemoteCaptureViews, allViews: displayedRemoteCaptureViews),
                                 prefersAspectFit: remotePrefersAspectFit,
@@ -1807,14 +1806,14 @@ public struct AndroidVideoCallView: View {
     ) -> some View {
         if localPreviewFillsContainer {
             AndroidLocalVideoView(
-                client: session.rtcClient,
+                client: session.androidMedia,
                 captureView: resources.localCaptureView,
                 onDispose: {}
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             AndroidLocalVideoView(
-                client: session.rtcClient,
+                client: session.androidMedia,
                 captureView: resources.localCaptureView,
                 onDispose: {}
             )

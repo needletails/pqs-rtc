@@ -1,7 +1,7 @@
 #if canImport(CoreImage) && (os(iOS) || os(macOS))
 import CoreImage
-#if canImport(WebRTC)
-import WebRTC
+#if !os(Android)
+import Foundation
 #endif
 
 /// Host-side JPEG decode and display orientation for ReplayKit screen-share frames.
@@ -35,7 +35,7 @@ enum ReplayKitScreenShareJPEGOrientation {
         return image.oriented(orientation)
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     static func cgImageOrientation(forWebRTCRotation rotation: RTCVideoRotation) -> CGImagePropertyOrientation? {
         switch rotation {
         case ._0:
@@ -85,7 +85,7 @@ enum ReplayKitScreenShareJPEGOrientation {
         )
     }
 
-#if canImport(WebRTC)
+#if !os(Android)
     static func uprightPixelBuffer(
         from pixelBuffer: CVPixelBuffer,
         webRTCRotation rotation: RTCVideoRotation,

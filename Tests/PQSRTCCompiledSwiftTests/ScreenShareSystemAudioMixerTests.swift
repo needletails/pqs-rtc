@@ -249,7 +249,7 @@ struct ScreenShareSystemAudioEgressTests {
         // Nothing to assert beyond "does not crash" — type is stateless.
     }
 
-#if canImport(WebRTC) && !os(Android)
+#if !os(Android)
     @Test("prepareForSystemAudioShare seeds mixer using last WebRTC capture format")
     func prepareForSystemAudioShareSeedsMixer() throws {
         let processor = ScreenShareSystemAudioCapturePostProcessor()

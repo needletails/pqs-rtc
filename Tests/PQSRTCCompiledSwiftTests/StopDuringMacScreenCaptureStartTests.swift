@@ -2,7 +2,6 @@ import Foundation
 import Testing
 import DoubleRatchetKit
 #if os(macOS)
-import WebRTC
 
 @testable import PQSRTC
 
@@ -82,7 +81,7 @@ struct StopDuringMacScreenCaptureStartTests {
     /// An SFU room whose join offer is answered (stable), with a second PeerConnection as the SFU.
     private func makeStableSfuRoom(
         transport: Transport
-    ) async throws -> (RTCSession, RTCConnection, WebRTC.RTCPeerConnection) {
+    ) async throws -> (RTCSession, RTCConnection, RTCPeerConnection) {
         let session = await RTCSession(iceServers: ["stun:stun.l.google.com:19302"], username: "u", password: "p", delegate: transport)
 
         let sfuRecipientId = "sfu"
@@ -106,7 +105,6 @@ struct StopDuringMacScreenCaptureStartTests {
         let clientPC = connection.peerConnection
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
         let sfuPC = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
         try await sfuPC.setRemoteDescription(try #require(clientPC.localDescription))
         let joinAnswer = try await sfuPC.answer(for: constraints)

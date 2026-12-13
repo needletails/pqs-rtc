@@ -18,9 +18,8 @@
 #if os(iOS) || os(macOS)
 @preconcurrency import MetalKit
 import QuartzCore
-import WebRTC
+import AVFoundation
 import NeedleTailLogger
-import NeedleTailMediaKit
 #if os(macOS)
 @preconcurrency import AppKit
 #endif
