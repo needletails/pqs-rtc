@@ -113,6 +113,10 @@ public final class AndroidPeerConnectionDelegate: RTCPeerConnectionDelegate {
         notify("Stream removed: \(stream.streamId)", .removedStream(connectionId, stream.streamId))
     }
 
+    public func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {
+        notify("Device changed network; PeerConnection should negotiate", .shouldNegotiate(connectionId))
+    }
+
     public func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
         notify("Data channel opened: \(dataChannel.label)", .dataChannel(connectionId, dataChannel.label))
     }

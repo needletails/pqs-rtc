@@ -119,7 +119,7 @@ public enum PeerConnectionNotifications: Sendable {
     ///   - data: The raw message payload.
     case dataChannelMessage(String, String, Data)
 
-    /// The PeerConnection indicates negotiation is needed.
+    /// The device changed network: the next offer moves the call there.
     ///
     /// - Parameter connectionId: The owning connection identifier.
     case shouldNegotiate(String)

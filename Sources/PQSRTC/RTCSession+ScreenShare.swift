@@ -649,6 +649,27 @@ extension RTCSession {
         setScreenShareRenegotiationActive(false, connectionId: normalizedId)
     }
 
+    /// The device changed network. The next offer carries the ICE restart that moves the call there,
+    /// and goes the way of a screen-share offer: it waits for one that is not answered yet. The
+    /// signalling connection is coming back at the same time and can lose it, so it goes out again
+    /// until the peer answers, for as long as the call lasts without a path (30 seconds).
+    func offerOnNewNetwork(connectionId: String) async {
+        let normalizedId = connectionId.normalizedConnectionId
+        for _ in 0..<6 {
+            guard await isConnectionStillActiveForRecovery(normalizedId) else { return }
+            var isUnsent = false
+            do {
+                try await renegotiateScreenShareIfNeeded(connectionId: normalizedId, reason: "network change")
+            } catch {
+                isUnsent = true
+                logger.log(level: .warning, message: "Offer after a network change failed connection=\(normalizedId): \(error)")
+            }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            guard isUnsent || screenShareRenegotiationAwaitingAnswerConnectionIds.contains(normalizedId) else { return }
+            screenShareRenegotiationAwaitingAnswerConnectionIds.remove(normalizedId)
+        }
+    }
+
     private func renegotiateScreenShareIfNeeded(
         connectionId: String,
         reason: String

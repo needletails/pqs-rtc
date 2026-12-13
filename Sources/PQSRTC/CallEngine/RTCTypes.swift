@@ -66,10 +66,6 @@ public enum RTCRtpTransceiverDirection: Int, Sendable {
     var receives: Bool { self == .sendRecv || self == .recvOnly }
 }
 
-public enum RTCPriority: Int, Sendable {
-    case veryLow, low, medium, high
-}
-
 let kRTCMediaStreamTrackKindAudio = "audio"
 let kRTCMediaStreamTrackKindVideo = "video"
 let kRTCMediaConstraintsOfferToReceiveAudio = "OfferToReceiveAudio"

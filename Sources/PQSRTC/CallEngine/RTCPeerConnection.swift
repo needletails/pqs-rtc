@@ -30,6 +30,8 @@ public protocol RTCPeerConnectionDelegate: AnyObject, Sendable {
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream)
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel)
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver)
+    /// The device changed network: the next offer moves the call there.
+    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection)
 }
 
 extension RTCPeerConnectionDelegate {
@@ -60,7 +62,7 @@ final class RTCPeerConnectionFactory: Sendable {
 /// SwiftRTC makes a description and applies it in one step, where `RTCSession` creates
 /// one, edits its text and then applies it. So `offer` and `answer` apply SwiftRTC's
 /// description privately (an answer as a provisional one, which leaves the offer open),
-/// and `setLocalDescription` puts the edited directions and codecs into effect. Between
+/// and `setLocalDescription` puts the edited directions into effect. Between
 /// the two, states and candidates wait in `held`.
 ///
 /// Until the peer answers, a further `offer` is the same SwiftRTC offer with the
@@ -76,7 +78,7 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     private struct State {
         var engine: PeerConnection?
-        var events: Task<Void, Never>?
+        var tasks: [Task<Void, Never>] = []
         weak var delegate: (any RTCPeerConnectionDelegate)?
         var transceivers: [RTCRtpTransceiver] = []
         var remoteStreams: [String: RTCMediaStream] = [:]
@@ -88,6 +90,8 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         var pending: (local: RTCSessionDescription?, remote: RTCSessionDescription?)
         /// SwiftRTC's offer that the peer has not answered, applied by the caller or not.
         var openOffer: String?
+        /// Found since SwiftRTC last made an offer.
+        var candidates: [String] = []
         /// The description made by `offer` or `answer` and not yet applied by the caller.
         var prepared: RTCSessionDescription?
         /// Reports kept back while a description is prepared; nil passes them on.
@@ -99,9 +103,13 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
     let configuration: RTCConfiguration
     private let state: Mutex<State>
     private let playout = Playout()
+    private let addresses: @Sendable () -> Set<String>
 
-    init(configuration: RTCConfiguration, delegate: (any RTCPeerConnectionDelegate)?) {
+    /// `addresses` are the device's own; tests pass others.
+    init(configuration: RTCConfiguration, delegate: (any RTCPeerConnectionDelegate)?,
+         addresses: @escaping @Sendable () -> Set<String> = { Set(((try? LocalAddresses.usable()) ?? []).compactMap(\.ipAddress)) }) {
         self.configuration = configuration
+        self.addresses = addresses
         state = Mutex(State(delegate: delegate))
     }
 
@@ -187,12 +195,14 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
             let (open, isFirst) = state.withLock { ($0.openOffer, $0.stable.local == nil) }
             let restarts = constraints.flag(kRTCMediaConstraintsIceRestart) == true && !isFirst
             let hasNew = transceivers.contains { $0.state.withLock { $0.engine } == nil }
-            if let open, !restarts, !hasNew { return await prepare(.offer, from: open) }
+            if let open, !restarts, !hasNew {
+                return await prepare(.offer, from: Self.adding(state.withLock { $0.candidates }, to: open))
+            }
 
             if open != nil { try await engine.rollback() }
             if restarts { await engine.restartICE() }
             try await handOver(transceivers, to: engine)
-            state.withLock { $0.held = $0.held ?? [] }
+            state.withLock { $0.held = $0.held ?? []; $0.candidates = [] }
             let made = try await engine.setLocalDescription().sdp
             state.withLock { $0.openOffer = made }
             return await prepare(.offer, from: made)
@@ -283,11 +293,11 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
     }
 
     private func tearDown() {
-        let (engine, events, transceivers) = state.withLock { state in
+        let (engine, tasks, transceivers) = state.withLock { state in
             defer { state.engine = nil }
-            return (state.engine, state.events, state.transceivers)
+            return (state.engine, state.tasks, state.transceivers)
         }
-        events?.cancel()
+        for task in tasks { task.cancel() }
         for transceiver in transceivers {
             transceiver.sender.detach()
             transceiver.receiver.detach()
@@ -356,13 +366,33 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         let isClosed = state.withLock { state in
             guard state.signaling != .closed else { return true }
             state.engine = engine
-            state.events = events
+            state.tasks = [events, followNetwork(for: engine)]
             return false
         }
         guard isClosed else { return engine }
         events.cancel()
         await engine.close()
         throw RTCEngineError.closed
+    }
+
+    /// Tells SwiftRTC and the session when the device changes network (Wi-Fi to cellular, say),
+    /// once no description is waiting for its answer. SwiftRTC's own `followNetworkChanges` says
+    /// so with `negotiationNeeded`, which comes for tracks too, and those `RTCSession` offers itself.
+    private func followNetwork(for engine: PeerConnection) -> Task<Void, Never> {
+        Task { [weak self, addresses] in
+            var known = addresses()
+            while true {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard let self else { return }
+                let now = addresses()
+                // With no network at all, the next address to appear is the change.
+                if now.isEmpty { known = now }
+                guard now != known, self.signalingState == .stable, self.remoteDescription != nil else { continue }
+                known = now
+                await engine.networkChanged()
+                self.delegate?.peerConnectionShouldNegotiate(self)
+            }
+        }
     }
 
     /// What the platform encodes and decodes. H.264 first, which phones do in hardware, then VP8,
@@ -491,18 +521,23 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         return lines.joined(separator: "\r\n") + "\r\n"
     }
 
-    /// Puts the directions and codecs of the prepared description, as the caller edited
-    /// it, into effect.
+    /// An offer that goes out again, with the candidates found meanwhile: those sent beside the
+    /// first may be lost with it. Everything is bundled on the first section.
+    private static func adding(_ candidates: [String], to offer: String) -> String {
+        var lines = offer.split(whereSeparator: \.isNewline).map(String.init)
+        guard let mid = lines.firstIndex(where: { $0.hasPrefix("a=mid:") }) else { return offer }
+        lines.insert(contentsOf: candidates.map { "a=candidate:\($0)" }.filter { !lines.contains($0) }, at: mid + 1)
+        return lines.joined(separator: "\r\n") + "\r\n"
+    }
+
+    /// Puts the directions of the prepared description, as the caller edited it, into effect.
     private func apply(_ description: RTCSessionDescription, to engine: PeerConnection) async throws {
         guard let prepared = state.withLock({ $0.prepared }), prepared.type == description.type else { throw RTCEngineError.noOffer }
-        let edited = RTCSdpSection.sections(of: description.sdp), original = RTCSdpSection.sections(of: prepared.sdp)
+        let edited = RTCSdpSection.sections(of: description.sdp)
         await readMids()
         for transceiver in transceivers {
             guard let section = edited.first(where: { $0.mid == transceiver.mid }), let known = transceiver.state.withLock({ $0.engine }) else { continue }
             await known.setDirection(MediaDirection(section.direction))
-            if section.isVideo, section.codecs != original.first(where: { $0.mid == section.mid })?.codecs {
-                try await known.setCodecPreferences(section.codecs.compactMap(VideoCodecKind.init(rawValue:)))
-            }
         }
         state.withLock { $0.prepared = nil }
     }
@@ -546,6 +581,7 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         guard !isHeld else { return }
         switch report {
         case .candidate(let text):
+            state.withLock { $0.candidates.append(text) }
             // Everything is bundled on the first section.
             let mid = localDescription.flatMap { RTCSdpSection.sections(of: $0.sdp).first?.mid }
             delegate?.peerConnection(self, didGenerate: RTCIceCandidate(sdp: "candidate:" + text, sdpMLineIndex: 0, sdpMid: mid))

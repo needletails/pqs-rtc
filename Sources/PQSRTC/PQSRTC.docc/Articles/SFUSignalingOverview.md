@@ -14,10 +14,11 @@ distributed by the host app as per-sender keys and injected with
 - **Ratchet-encrypted channel:** the `TaskProcessor` actor performs encrypt/decrypt; decrypted payloads are dispatched into `RTCSession`’s internal stream handler (see `TaskProcessor` + `RTCSession+GroupCall` in source).
 
 > Warning: group/conference SFU renegotiation is explicit and server-driven. Do not turn a generic
-> WebRTC `negotiationNeeded` / `shouldNegotiate` callback into another group/conference offer.
+> WebRTC `negotiationNeeded` callback into another group/conference offer.
 > The initial client offer is sent by media bootstrap, local screen-share changes call
 > ``RTCSession/sendGroupCallOffer(_:)`` directly, and remote/new-track updates arrive as SFU
-> offers. Extra client offers during rejoin create SDP glare and can reflect already-forwarded
+> offers. The one other client offer follows a change of the device's network (Wi-Fi to
+> cellular): `shouldNegotiate` reports it, and the offer restarts ICE on the new network. Extra client offers during rejoin create SDP glare and can reflect already-forwarded
 > remote tracks back to the SFU as fake local source tracks.
 
 ## Flags and post-cipher handshake

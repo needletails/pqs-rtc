@@ -132,7 +132,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
-            self.logger.log(level: .info, message: "PeerConnection should negotiate")
+            self.logger.log(level: .info, message: "Device changed network; PeerConnection should negotiate")
             guard !self.connectionId.isEmpty else { return }
             self.continuation.yield(.shouldNegotiate(self.connectionId))
         }

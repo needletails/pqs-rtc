@@ -5006,10 +5006,6 @@ extension RTCSession {
                     let params = sender.parameters
                     for encoding in params.encodings {
                         encoding.isActive = true
-                        self.logger.log(level: .info, message: "Setting Network Priority")
-                        encoding.networkPriority = .high
-                        self.logger.log(level: .info, message: "Set Network Priority to high")
-
                         // SFU/group-call reliability:
                         // Apply a conservative *starting* ceiling if none is set yet.
                         // The adaptive send loop will raise/lower this based on `availableOutgoingBitrate`.
@@ -6261,35 +6257,9 @@ extension RTCSession {
                 } catch {
                     logger.log(level: .error, message: "Failed to process data message: \(error)")
                 }
-            case .shouldNegotiate(_):
-                self.logger.log(level: .info, message: "peerConnection should negotiate")
-                let normId = teardownConnectionIdKey(connection.id)
-                let isOneToOneSfuRoom = Self.isTrueOneToOneSfuRoom(call: connection.call)
-                if pendingInitialSfuGroupOfferConnectionIds.contains(normId) {
-                    self.logger.log(
-                        level: .debug,
-                        message: "Skipping shouldNegotiate SFU offer during initial group bootstrap for connection=\(connection.id)")
-                } else if isOneToOneSfuRoom {
-                    // 1:1-over-SFU behaves like direct 1:1 signaling role-wise. Auto-offering here
-                    // causes glare when the answerer has already decided not to offer.
-                    self.logger.log(
-                        level: .debug,
-                        message: "Ignoring shouldNegotiate SFU auto-offer for 1:1 room connection=\(connection.id)")
-                } else if isGroupCallConnection(connection.id) {
-                    // Group/conference SFU offers are explicit:
-                    // - initial media starts in beginGroupCallMediaAfterSfuRegistrationIfNeeded
-                    // - local screen-share changes call sendGroupCallOffer directly
-                    // - remote/new-track changes are server-offer driven
-                    //
-                    // WebRTC also emits negotiationNeeded after applying SFU offers. Sending a
-                    // client offer from this callback creates offer glare on rejoin and can reflect
-                    // already-forwarded remote tracks back to the SFU as new local source tracks.
-                    self.logger.log(
-                        level: .debug,
-                        message: "Ignoring automatic shouldNegotiate for SFU group/conference connection=\(connection.id); SFU offers are explicit/server-driven")
-                } else {
-                    self.logger.log(level: .debug, message: "Ignoring shouldNegotiate for non-group connection=\(connection.id)")
-                }
+            case .shouldNegotiate(let connectionId):
+                // Not waited for: the answer comes through this loop too.
+                Task { [weak self] in await self?.offerOnNewNetwork(connectionId: connectionId) }
             }
         }
     }

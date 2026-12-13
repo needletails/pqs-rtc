@@ -163,7 +163,6 @@ final class RTCRtpEncodingParameters {
     var maxBitrateBps: NSNumber?
     var maxFramerate: NSNumber?
     var scaleResolutionDownBy: NSNumber?
-    var networkPriority = RTCPriority.low
 }
 
 /// A copy of a sender's settings: changes count once it is assigned back to `parameters`.
@@ -178,7 +177,6 @@ public final class RTCRtpSender: NSObject, @unchecked Sendable {
         var maxBitrate: Int?
         var maxFrameRate: Int?
         var scale: Double?
-        var priority = RTCPriority.low
     }
 
     private struct State {
@@ -234,15 +232,13 @@ public final class RTCRtpSender: NSObject, @unchecked Sendable {
             copy.maxBitrateBps = encoding.maxBitrate.map { NSNumber(value: $0) }
             copy.maxFramerate = encoding.maxFrameRate.map { NSNumber(value: $0) }
             copy.scaleResolutionDownBy = encoding.scale.map { NSNumber(value: $0) }
-            copy.networkPriority = encoding.priority
             return RTCRtpParameters([copy])
         }
         set {
             guard let new = newValue.encodings.first else { return }
             state.withLock {
                 $0.encoding = Encoding(isActive: new.isActive, maxBitrate: new.maxBitrateBps?.intValue,
-                                       maxFrameRate: new.maxFramerate?.intValue, scale: new.scaleResolutionDownBy?.doubleValue,
-                                       priority: new.networkPriority)
+                                       maxFrameRate: new.maxFramerate?.intValue, scale: new.scaleResolutionDownBy?.doubleValue)
             }
         }
     }
