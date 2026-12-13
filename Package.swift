@@ -22,7 +22,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0"),
         .package(url: "https://github.com/needletails/needletail-algorithms.git", from: "2.0.5"),
         .package(url: "https://github.com/needletails/double-ratchet-kit.git", branch: "migrate/away-from-needletails-swift-crypto"),
-        .package(path: "../swiftrtc"),
+        .package(path: "../swift-rtc"),
     ],
     targets: [
         .target(
@@ -37,7 +37,7 @@ let package = Package(
             .product(name: "CryptoExtras", package: "swift-crypto"),
             .product(name: "NeedleTailAlgorithms", package: "needletail-algorithms"),
             .product(name: "DoubleRatchetKit", package: "double-ratchet-kit"),
-            .product(name: "SwiftRTC", package: "swiftrtc")
+            .product(name: "SwiftRTC", package: "swift-rtc")
         ], resources: [
             .process("Resources"),
             .process("Rendering/MetalProcessors/MetalShaders/RenderingShaders.metal")

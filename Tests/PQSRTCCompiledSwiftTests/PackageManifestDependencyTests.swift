@@ -14,7 +14,7 @@ struct PackageManifestDependencyTests {
             .joined(separator: "\n")
         // SwiftRTC has no remote yet: it is the one sibling folder, until its repository is up.
         let paths = active.components(separatedBy: "\n").filter { $0.contains(".package(path:") }
-        #expect(paths.map { $0.trimmingCharacters(in: .whitespaces) } == [#".package(path: "../swiftrtc"),"#])
+        #expect(paths.map { $0.trimmingCharacters(in: .whitespaces) } == [#".package(path: "../swift-rtc"),"#])
         #expect(!active.contains("needletail-media-kit"))
         #expect(active.contains("https://github.com/needletails/double-ratchet-kit.git"))
     }
