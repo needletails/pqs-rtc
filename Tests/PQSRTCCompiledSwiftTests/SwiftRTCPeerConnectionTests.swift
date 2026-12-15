@@ -163,6 +163,57 @@ struct SwiftRTCPeerConnectionTests {
         await call.close()
     }
 
+    /// 1.x seals frames with the frame cryptor in Google WebRTC, whose format is not SFrame.
+    @Test("a camera of a phone on 1.x opens, and that phone is answered in its own format", .timeLimit(.minutes(1)))
+    func olderPhone() async throws {
+        let call = try await FilmingClient(codecs: [.vp8], requiresFrameEncryption: true)
+        let keys = RTCFrameCryptorKeyProvider(
+            ratchetSalt: Data("PQSRTCFrameEncryptionSalt".utf8), ratchetWindowSize: 8, sharedKeyMode: false, failureTolerance: 32, keyRingSize: 16)
+        keys.setKey(Data((0..<32).map { UInt8($0 * 7 + 1) }), with: 0, forParticipant: "bob")
+        keys.setKey(Data(repeating: 1, count: 32), with: 0, forParticipant: "alice")
+        let states = States()
+        let sender = try #require(call.client.senders.first), receiver = try #require(call.client.receivers.first)
+        let sealing = try #require(RTCFrameCryptor(factory: RTCPeerConnectionFactory(), rtpSender: sender,
+                                                   participantId: "alice", algorithm: .aesGcm, keyProvider: keys))
+        let opening = try #require(RTCFrameCryptor(factory: RTCPeerConnectionFactory(), rtpReceiver: receiver,
+                                                   participantId: "bob", algorithm: .aesGcm, keyProvider: keys))
+        opening.delegate = states
+        sealing.enabled = true
+        opening.enabled = true
+
+        // Until Bob is heard, Alice sends SFrame.
+        var frames = call.camera.frames.makeAsyncIterator()
+        #expect(await nextEndings(5, of: &frames).contains([12, 0]) == false)
+
+        // A keyframe that the 1.x library sealed, under the key Bob has above.
+        let hex = Array("5003009d012a400040001ed1199e15b22431e15af6c9f67f5561aa57c1fbc214deca0fd26a13b0f9d1b8eb97734e1f21b93b0d00429079cf43f895e7c92137bd412137bd410c00")
+        let sealed = stride(from: 0, to: hex.count, by: 2).map { UInt8(String(hex[$0...$0 + 1]), radix: 16)! }
+        let bob = Task { [camera = call.camera] in
+            for number in 0... {
+                _ = try await camera.send(EncodedVideoFrame(codec: .vp8, bytes: .init(bytes: sealed), timestamp: .milliseconds(number * 33), isKeyframe: true))
+                try await Task.sleep(for: .milliseconds(33))
+            }
+        }
+        defer { bob.cancel() }
+        #expect(await states.arrives(.ok))
+
+        // The older format ends in the length of the nonce and the number of the key. What was
+        // sealed before the change may still be on its way.
+        _ = await nextEndings(20, of: &frames)
+        #expect(await nextEndings(5, of: &frames) == Array(repeating: [12, 0], count: 5))
+        withExtendedLifetime((sealing, opening)) {}
+        await call.close()
+    }
+
+    /// The last two bytes of each of the next `count` pictures.
+    private func nextEndings(_ count: Int, of frames: inout AsyncStream<MediaFrame>.AsyncIterator) async -> [[UInt8]] {
+        var endings: [[UInt8]] = []
+        while endings.count < count, let frame = await frames.next() {
+            if case .video(let picture) = frame { endings.append(Array(picture.bytes.readableBytesView.suffix(2))) }
+        }
+        return endings
+    }
+
     @Test("video is offered as H.264 first, with the others left in for a peer without it", arguments: [false, true])
     func offeredCodecs(isGroup: Bool) async throws {
         let caller = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
@@ -330,25 +381,28 @@ private final class FilmingClient {
     /// The SFU's side of the camera.
     let camera: Transceiver
     private let sfu: PeerConnection
-    private let client: RTCPeerConnection
+    let client: RTCPeerConnection
     private let events = Trickle()
     private let film: Task<Void, Never>
     private static let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
 
-    init() async throws {
+    init(codecs: [VideoCodecKind] = [.h264, .vp8], requiresFrameEncryption: Bool = false) async throws {
         var options = PeerConnection.Configuration()
-        options.videoCodecs = [.h264, .vp8]
+        options.videoCodecs = codecs
         let sfu = try PeerConnection(configuration: options)
-        let client = RTCPeerConnection(configuration: RTCConfiguration(), delegate: events)
+        let configuration = RTCConfiguration()
+        configuration.requiresFrameEncryption = requiresFrameEncryption
+        let client = RTCPeerConnection(configuration: configuration, delegate: events)
         (self.sfu, self.client) = (sfu, client)
         let source = RTCVideoSource()
         _ = try #require(client.add(RTCVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))
         let offer = try await client.offer(for: Self.none)
         try await client.setLocalDescription(offer)
         try await sfu.setRemoteDescription(.init(type: .offer, sdp: offer.sdp))
+        camera = try #require(await sfu.transceivers.first)
+        await camera.setDirection(.sendrecv)
         let answer = try await sfu.setLocalDescription()
         try await client.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer.sdp))
-        camera = try #require(await sfu.transceivers.first)
         // The SFU's own candidates are in its answer.
         events.send = { try? await sfu.addRemoteCandidate($0.sdp) }
         events.start()

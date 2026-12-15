@@ -56,9 +56,10 @@ final class RTCFrameCryptorKeyProvider: Sendable {
         precondition(keyRingSize == FrameKeyProvider.slotCount)
         self.ratchetSalt = ratchetSalt
         self.sharedKeyMode = sharedKeyMode
-        // It throws only for a suite this build lacks, and AES-256-GCM is in every build.
+        // It throws only for a suite this build lacks, and AES-256-GCM is in every build. The salt
+        // is for phones on 1.x, whose frames Google WebRTC's frame cryptor seals.
         engine = try! FrameKeyProvider(mode: sharedKeyMode ? .shared : .perParticipant, cipherSuite: Self.cipherSuite,
-                                       failureTolerance: Int(failureTolerance))
+                                       failureTolerance: Int(failureTolerance), libwebrtcSalt: Array(ratchetSalt))
     }
 
     private func slot(_ index: Int32) -> Int { Int(index) % FrameKeyProvider.slotCount }

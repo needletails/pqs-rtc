@@ -41,14 +41,18 @@ public actor DataChannelLink {
     private var readers: [Task<Void, Never>] = []
 
     /// - Parameter iceServers: the servers calls use. Only the STUN ones are asked, for this
-    ///   device's public address; TURN servers are left out.
+    ///   device's public address, those known by name over DTLS (`SecureSTUN`); TURN servers
+    ///   are left out.
     public init(iceServers: [String]) {
         self.init(iceServers: iceServers, addresses: .all)
     }
 
     /// - Parameter addresses: loopback in tests, which run on one machine.
     init(iceServers: [String], addresses: PeerConnection.Configuration.Addresses) {
-        stunServers = iceServers.filter { $0.hasPrefix("stun:") }
+        stunServers = iceServers.filter { url in
+            let scheme = url.prefix { $0 != ":" }.lowercased()
+            return scheme == "stun" || scheme == "stuns"
+        }.map(SecureSTUN.url)
         self.addresses = addresses
         (frames, received) = AsyncStream.makeStream()
         (lookup, lookedUp) = AsyncStream.makeStream()

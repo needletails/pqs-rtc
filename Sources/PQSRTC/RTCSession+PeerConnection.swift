@@ -211,7 +211,28 @@ extension RTCSession {
         let sanitized = rawId.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" }
         return "streamId_" + String(sanitized)
     }
-    
+
+    /// Whether `call`'s connection goes to the conference server. Group calls, conferences and
+    /// 1:1 calls through the server register their room (`groupCallNegotiation`) before any
+    /// connection is made; a Direct call registers none.
+    func connectsToServer(_ call: Call) -> Bool {
+        call.sharedCommunicationId.isGroupCall
+            || groupCall(forSfuIdentity: call.sharedCommunicationId) != nil
+            || call.channelWireId.map { groupCall(forSfuIdentity: $0) != nil } == true
+    }
+
+    /// The servers a connection asks. One to the conference server asks no STUN server: the
+    /// server has a public address and learns this device's from its connection checks, so a
+    /// lookup would only tell the network whom this device talks to, and when. A Direct call
+    /// asks a STUN server known by name over DTLS (`SecureSTUN`).
+    static func iceServerURLs(_ urls: [String], connectingToServer: Bool) -> [String] {
+        guard connectingToServer else { return urls.map(SecureSTUN.url) }
+        return urls.filter { url in
+            let scheme = url.prefix { $0 != ":" }.lowercased()
+            return scheme != "stun" && scheme != "stuns"
+        }
+    }
+
     /// Creates and configures a new peer connection for a call.
     ///
     /// This helper constructs the platform-appropriate `RTCPeerConnection` (Apple WebRTC or the
@@ -260,7 +281,7 @@ extension RTCSession {
         let config = RTCConfiguration()
         let iceServers = [
             RTCIceServer(
-                urlStrings: self.iceServers,
+                urlStrings: Self.iceServerURLs(self.iceServers, connectingToServer: connectsToServer(call)),
                 username: self.username,
                 credential: self.password)
         ]

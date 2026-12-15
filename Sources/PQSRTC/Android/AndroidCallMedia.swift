@@ -22,7 +22,7 @@ import Foundation
 public final class AndroidVideoTrack: @unchecked Sendable {
     public let trackId: String
     // SKIP @nobridge
-    internal let views = AndroidVideoViews()
+    internal let views: AndroidVideoViews = AndroidVideoViews()
 
     public init(trackId: String) {
         self.trackId = trackId

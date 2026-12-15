@@ -79,6 +79,20 @@ struct DataChannelLinkTests {
         _ = try? await offer.value
     }
 
+    /// A lookup in clear would show anyone on the path that this device is about to talk to
+    /// another, and anyone there could answer it with a false address.
+    @Test("a STUN server known by name is asked over DTLS, never in clear")
+    func asksANamedServerOverDTLS() async throws {
+        let server = try UDPListener()
+        let link = DataChannelLink(iceServers: ["stun:localhost:\(server.port)"], addresses: .loopback)
+        let offer = Task { try await link.offer() }
+        let first = try #require(await server.firstByte(within: 5))
+        // A DTLS record starts with 20 to 63, a STUN message with 0 to 3 (RFC 7983).
+        #expect((20...63).contains(first))
+        await link.close()
+        _ = try? await offer.value
+    }
+
     /// The other side gives up after 40 seconds, which is what the search for addresses takes
     /// when the server is down, or out of reach from one of the device's addresses.
     @Test("a STUN server that doesn't answer holds neither side up")
@@ -153,13 +167,18 @@ private final class UDPListener: Sendable {
     deinit { Darwin.close(socket) }
 
     func isAsked(within seconds: Double) async -> Bool {
+        await firstByte(within: seconds) != nil
+    }
+
+    /// The first octet of the first datagram that comes.
+    func firstByte(within seconds: Double) async -> UInt8? {
         let deadline = ContinuousClock.now + .seconds(seconds)
         var byte: UInt8 = 0
         while ContinuousClock.now < deadline {
-            if recv(socket, &byte, 1, 0) >= 0 { return true }
+            if recv(socket, &byte, 1, 0) >= 0 { return byte }
             try? await Task.sleep(for: .milliseconds(20))
         }
-        return false
+        return nil
     }
 }
 #endif

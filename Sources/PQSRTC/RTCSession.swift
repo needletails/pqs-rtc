@@ -206,13 +206,13 @@ public actor RTCSession {
     // MARK: - Configuration
     
     /// ICE servers used when creating peer connections.
-    public let iceServers: [String]
+    public private(set) var iceServers: [String]
     
     /// TURN/STUN username associated with `iceServers`.
-    public let username: String
+    public private(set) var username: String
     
     /// TURN/STUN password associated with `iceServers`.
-    public let password: String
+    public private(set) var password: String
 
     /// Controls how the session selects ICE transport policy for new outbound attempts.
     public let iceTransportPolicyStrategy: RTCIceTransportPolicyStrategy
@@ -2005,6 +2005,18 @@ public actor RTCSession {
         self.delegate = delegate
     }
     
+    /// Replaces the ICE servers and their log-in for connections made from now on, for example
+    /// before a time-limited TURN log-in expires. Connections that exist keep theirs.
+    public func setICEServers(
+        _ iceServers: [String],
+        username: String,
+        password: String
+    ) {
+        self.iceServers = iceServers
+        self.username = username
+        self.password = password
+    }
+
     public func setSessionParticipant(_ participant: Call.Participant) {
         self.sessionParticipant = participant
     }

@@ -99,6 +99,9 @@ TURN is a relay service used when direct connectivity is not possible. In practi
 - `iceServers: [String]` — typically includes both STUN and TURN URIs
 - `username: String` / `password: String` — TURN credentials (if your TURN requires auth)
 
+A session can outlive a time-limited credential. Fetch a new one before it expires and pass it to
+``RTCSession/setICEServers(_:username:password:)``.
+
 Example ICE server list:
 
 - `stun:stun.example.com:3478`
@@ -107,6 +110,12 @@ Example ICE server list:
 
 Notes:
 
+- A connection to the conference server asks no STUN server; it uses only the TURN entries.
+- A Direct call and a ``DataChannelLink`` ask a STUN server known by name over DTLS
+  (`stun:stun.example.com:3478` is used as `stuns:stun.example.com:3478`), and the server must
+  show a certificate for that name. The server has to answer STUN over DTLS on that port, as
+  nudge-turn does; otherwise Direct calls get no server-reflexive candidate. A STUN server
+  given by IP address is asked in clear.
 - Prefer offering **both UDP and TCP/TLS** TURN endpoints.
 - Consider using coturn’s REST API mechanism (time-limited credentials) instead of static long-lived passwords.
 
