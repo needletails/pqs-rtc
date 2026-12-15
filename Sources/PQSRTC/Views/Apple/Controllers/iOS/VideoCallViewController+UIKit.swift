@@ -76,7 +76,7 @@ public final class VideoCallViewController: UICollectionViewController {
     private var showPip = false
     private var isMutingAudio = false
     private var isMutingVideo = false
-    private var pipController: AVPictureInPictureController?
+    private(set) var pipController: AVPictureInPictureController?
     private var pipVideoView: NTMTKView?
     private var pipSampleView: SampleCaptureView?
     private var pipSampleRenderer: SampleBufferViewRenderer?
@@ -1835,6 +1835,8 @@ public final class VideoCallViewController: UICollectionViewController {
         if !hasActiveRemoteScreenShare {
             schedulePostScreenShareLayoutHeal()
         }
+        // The share took it down, and it has to be there before the app leaves the screen.
+        _ = await preparePictureInPictureIfNeeded()
         if notifyDelegate {
             scheduleRemoteScreenShareDidChange(
                 participantId: participantId,

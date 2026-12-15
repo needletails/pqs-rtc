@@ -1577,12 +1577,16 @@ extension RTCSession {
             }
             if let existing = existingScreenTrack(for: participantId, in: updated) {
                 let reclaimedPair = reclaimWronglyMappedCameraAsScreen(participantId: participantId, connection: updated)
-                let slotPair = liveScreenReceiverCandidates(in: updated, excludingTrackIds: consumedTrackIds).first
+                // The track in use is a candidate too: without it, the search settles for a wrong one.
+                let othersTrackIds = Set(updated.remoteScreenTracksByParticipantId.compactMap { owner, track in
+                    Self.conferenceParticipantIdentityKey(owner) == advertisedParticipantKey ? nil : track.trackId
+                })
+                let slotPair = liveScreenReceiverCandidates(in: updated, excludingTrackIds: othersTrackIds).first
                 let relayPair = relayScreenReceiverPair(
                     for: participantId,
                     connection: updated,
                     remoteSdp: remoteSdp,
-                    excludingTrackIds: consumedTrackIds
+                    excludingTrackIds: othersTrackIds
                 )
                 if let livePair = relayPair ?? slotPair ?? reclaimedPair,
                    livePair.track.trackId != existing.trackId {
