@@ -959,7 +959,7 @@ extension RTCSession {
             
             let description = try await connection.peerConnection.offer(for: constraints)
             
-            self.logger.log(level: .info, message: "Apple Platform Offer SDP:\n\(description.sdp)")
+            self.logger.log(level: .info, message: "Created offer SDP bytes=\(description.sdp.utf8.count)")
             self.logger.log(level: .info, message: "Apple Platform Offer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
             
             guard validateSDP(description.sdp) else {
@@ -996,7 +996,7 @@ extension RTCSession {
             
             let description = try await connection.peerConnection.answer(for: constraints)
             
-            self.logger.log(level: .info, message: "Apple Platform Answer SDP:\n\(description.sdp)")
+            self.logger.log(level: .info, message: "Created answer SDP bytes=\(description.sdp.utf8.count)")
             self.logger.log(level: .info, message: "Apple Platform Answer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
             
             guard validateSDP(description.sdp) else {
@@ -1026,7 +1026,7 @@ extension RTCSession {
             self.logger.log(level: .info, message: "Setting remote SDP for connection: \(connection.id)")
             self.logger.log(level: .info, message: "Remote SDP summary before set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
             try await connection.peerConnection.setRemoteDescription(sdp)
-            self.logger.log(level: .info, message: "Successfully set remote SDP\n \(sdp.sdp)")
+            self.logger.log(level: .info, message: "Set remote SDP bytes=\(sdp.sdp.utf8.count)")
             self.logger.log(level: .info, message: "Remote SDP summary after set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
             await reconcileAppleRemoteParticipantCameraTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
             await reconcileAppleRemoteParticipantAudioTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
@@ -1127,7 +1127,7 @@ extension RTCSession {
             self.logger.log(level: .info, message: "Setting remote SDP for connection: \(connection.id)")
             self.logger.log(level: .info, message: "Remote SDP summary before set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
             try await client.setRemoteDescription(sdp)
-            self.logger.log(level: .info, message: "Successfully set remote SDP\n \(sdp.sdp)")
+            self.logger.log(level: .info, message: "Set remote SDP bytes=\(sdp.sdp.utf8.count)")
             self.logger.log(level: .info, message: "Remote SDP summary after set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
             if sdp.type == .offer {
                 await rememberAndroidRemoteOfferSdp(sdp.sdp, connectionId: connection.id)

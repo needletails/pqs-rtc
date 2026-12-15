@@ -33,7 +33,7 @@ public actor DataChannelLink {
     private var candidates: [String] = []
     private let stunServers: [String]
     private let addresses: PeerConnection.Configuration.Addresses
-    private let logger = Logger(label: "pqs-rtc.data-channel")
+    private let logger = Logger(label: "[DataChannelLink]", factory: { NeedleTailLogHandler(label: $0) })
     private var connection: PeerConnection?
     private var channel: DataChannel?
     private var isOpen = false

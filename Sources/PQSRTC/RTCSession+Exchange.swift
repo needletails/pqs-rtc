@@ -1087,7 +1087,7 @@ extension RTCSession {
 
             description = RTCSessionDescription(type: description.type, sdp: modified)
 
-            logger.log(level: .info, message: "Apple Platform Modified Offer SDP:\n\(description.sdp)")
+            logger.log(level: .info, message: "Modified offer SDP bytes=\(description.sdp.utf8.count)")
 
             logger.log(level: .info, message: "Generated SDP offer for call: \(call.sharedCommunicationId)")
             // Set local description
@@ -1238,7 +1238,7 @@ extension RTCSession {
 
             description = RTCSessionDescription(type: description.type, sdp: modified)
 
-            logger.log(level: .info, message: "Apple Platform Modified Answer SDP:\n\(description.sdp)")
+            logger.log(level: .info, message: "Modified answer SDP bytes=\(description.sdp.utf8.count)")
 
             logger.log(level: .info, message: "Generated SDP answer for call: \(call.sharedCommunicationId)")
             // Set local description
@@ -1571,7 +1571,7 @@ extension RTCSession {
             try await self.rtcClient.addIceCandidate(ice)
 #endif
             lastId = iceCandidate.id
-            logger.log(level: .info, message: "Added Ice Candidate\n Id: \(iceCandidate.id)")
+            logger.log(level: .info, message: "Added ICE candidate id=\(iceCandidate.id)")
         case NTASequenceStateMachine.NextNTAResult.consumed:
             //If we consume all candidates before we refeed we have a weird state
             notRunning = true

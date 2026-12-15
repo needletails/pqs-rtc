@@ -630,7 +630,7 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
         streamTask = nil
         renderer = nil
         texture = nil
-        self.logger.log(level: .debug, message: "Reclaimed memory in NTMTKView\n Type - \(type)")
+        self.logger.log(level: .debug, message: "Reclaimed memory in NTMTKView type=\(type)")
     }
     
     /// Legacy async draw-stream path retained for reference; production rendering now renders directly

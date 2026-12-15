@@ -805,6 +805,11 @@ public actor RTCSession {
     /// (server rejects with `maxSkippedHeadersExceeded`).
     var sfuRoomSignalingPropsByConnectionId: [String: SessionIdentity.UnwrappedProps] = [:]
 
+    /// Rooms whose media start came before the SFU's registration reply, with the
+    /// `sendInitialOffer` it asked for. ``createSFUIdentity`` starts them: a peer who answers at
+    /// once can be faster than the registration.
+    var sfuMediaStartsAwaitingRegistration: [String: Bool] = [:]
+
     /// Normalized keys under which ``sfuRoomSignalingPropsByConnectionId`` stashes the room props.
     func sfuRoomSignalingPropsKeys(
         roomId: String,

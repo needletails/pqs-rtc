@@ -334,7 +334,7 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         options.videoCodecs = Self.videoCodecs
         // Beside each packet of sound, how loud it is: the SFU cannot hear who speaks when frames are sealed.
         options.audioLevels = true
-        options.logger = Logger(label: "pqs-rtc.swiftrtc")
+        options.logger = Logger(label: "[SwiftRTC]", factory: { NeedleTailLogHandler(label: $0) })
         if configuration.requiresFrameEncryption {
             options.frameEncryption = RTCFrameCryptorKeyProvider.cipherSuite
             options.usesFrameCryptors = true

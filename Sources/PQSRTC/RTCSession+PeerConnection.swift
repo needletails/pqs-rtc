@@ -924,6 +924,7 @@ extension RTCSession {
                 sfuRecipientId: callForTeardown.resolvedChannelWireId ?? callForTeardown.sharedCommunicationId,
                 resolvedWireId: callForTeardown.channelWireId) {
                 sfuRoomSignalingPropsByConnectionId.removeValue(forKey: key)
+                sfuMediaStartsAwaitingRegistration.removeValue(forKey: key)
             }
 #if !os(Android)
             stopInboundVideoFlowProbe(connectionId: connectionId)

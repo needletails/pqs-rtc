@@ -526,6 +526,14 @@ extension RTCSession {
                 connectionId: connId,
                 props: props)
         }
+
+        let room = teardownConnectionIdKey(sfuRecipientId)
+        if let sendInitialOffer = sfuMediaStartsAwaitingRegistration.removeValue(forKey: room) {
+            logger.log(level: .info, message: "SFU registration came after the media start; starting media for room=\(room)")
+            try await beginGroupCallMediaAfterSfuRegistrationIfNeeded(
+                sfuRecipientId: sfuRecipientId,
+                sendInitialOffer: sendInitialOffer)
+        }
     }
 
     /// After SFU `.registration` completes (``createSFUIdentity``), creates the SFU peer connection
@@ -633,6 +641,7 @@ extension RTCSession {
             logger.log(
                 level: .warning,
                 message: "beginGroupCallMediaAfterSfuRegistrationIfNeeded: SFU signaling identity not ready yet for room=\(normalizedLookup), delaying media bootstrap (Missing connection identity for ID: \(lastSignalingMiss))")
+            sfuMediaStartsAwaitingRegistration[teardownConnectionIdKey(sfuRecipientId)] = sendInitialOffer
             return
         }
 
