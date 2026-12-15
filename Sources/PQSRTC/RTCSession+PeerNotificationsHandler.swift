@@ -5006,21 +5006,6 @@ extension RTCSession {
                     let params = sender.parameters
                     for encoding in params.encodings {
                         encoding.isActive = true
-                        // SFU/group-call reliability:
-                        // Apply a conservative *starting* ceiling if none is set yet.
-                        // The adaptive send loop will raise/lower this based on `availableOutgoingBitrate`.
-                        if connection.id.isGroupCall, sender.track?.kind == kRTCMediaStreamTrackKindVideo {
-                            let isOneToOneSfu = Self.isTrueOneToOneSfuRoom(call: connection.call)
-                            let cfg = sfuAdaptiveConfig(for: connection.call)
-                            if encoding.maxBitrateBps == nil { encoding.maxBitrateBps = NSNumber(value: cfg.startingBitrateBps) }
-                            if encoding.maxFramerate == nil { encoding.maxFramerate = NSNumber(value: cfg.startingFramerate) }
-                            encoding.scaleResolutionDownBy = NSNumber(
-                                value: RTCVideoQualityProfile.resolutionScaleDownBy(
-                                    for: cfg.startingBitrateBps,
-                                    isOneToOneSfu: isOneToOneSfu
-                                )
-                            )
-                        }
                     }
                     sender.parameters = params
                 }

@@ -99,11 +99,10 @@ struct AndroidRTCClientTests {
         let connection = try connect()
         _ = try client.prepareVideoSendRecv(id: "a")
         _ = try client.prepareScreenShareSendRecv(id: "a", width: 100, height: 200, fps: 5)
-        client.setVideoSenderEncodings(maxBitrateBps: 300_000, maxFramerate: 12, scaleResolutionDownBy: 2)
+        client.setVideoSenderEncodings(maxBitrateBps: 300_000, maxFramerate: 12)
         let camera = try #require(connection.senders.first { $0.sendsCamera }?.parameters.encodings.first)
         #expect(camera.maxBitrateBps?.intValue == 300_000)
         #expect(camera.maxFramerate?.intValue == 12)
-        #expect(camera.scaleResolutionDownBy?.doubleValue == 2)
         let screen = try #require(connection.senders.first { $0.sendsScreen })
         #expect(screen.parameters.encodings.allSatisfy { $0.maxBitrateBps?.intValue != 300_000 })
     }

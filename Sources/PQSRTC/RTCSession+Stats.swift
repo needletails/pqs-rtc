@@ -1090,9 +1090,7 @@ extension RTCSession {
 
     // MARK: - Adaptive video send (SFU/group calls)
     //
-    // We use candidate-pair.availableOutgoingBitrate (Bps) as the primary signal and apply a
-    // headroom factor so we don't ride the absolute edge of congestion control.
-    //
+    // Sets the camera's limits (`cameraTargets`) and reports the network's quality to the app.
     // This is intentionally NOT gated by diagnostics flags; it is functional behavior.
     func startAdaptiveVideoSendIfNeeded(connectionId: String) async {
         let normalizedId = connectionId.trimmingCharacters(in: .whitespacesAndNewlines).normalizedConnectionId
@@ -1104,8 +1102,7 @@ extension RTCSession {
         }
 
         guard let connection = await connectionManager.findConnection(with: normalizedId) else { return }
-        // Only apply to SFU/group calls (our convention: id begins with "#").
-        guard connection.id.isGroupCall else { return }
+        guard connectsToServer(connection) else { return }
         // Don't run if this call isn't using video (or video sender isn't present).
         guard connection.call.supportsVideo else { return }
         guard connection.peerConnection.senders.contains(where: { $0.track?.kind == kRTCMediaStreamTrackKindVideo }) else { return }
@@ -1121,11 +1118,6 @@ extension RTCSession {
                 if !current.peerConnection.senders.contains(where: { $0.track?.kind == kRTCMediaStreamTrackKindVideo }) { break }
 
                 let report = await self.collectStats(peerConnection: current.peerConnection)
-                let isOneToOneSfu = Self.isTrueOneToOneSfuRoom(call: current.call)
-                var cfg = await self.sfuAdaptiveConfig(for: current.call)
-#if os(iOS)
-                cfg = await self.thermalAdjustedAdaptiveVideoConfig(cfg, connectionId: normalizedId)
-#endif
 
                 func double(_ any: Any?) -> Double? {
                     if let n = any as? NSNumber { return n.doubleValue }
@@ -1136,23 +1128,7 @@ extension RTCSession {
                 var availableOutgoingBps: Double?
                 var availableIncomingBps: Double?
                 var currentRttSeconds: Double?
-                var inboundVideoPacketsReceived: Int64 = 0
-                var inboundVideoPacketsLost: Int64 = 0
                 for (_, stat) in report.statistics {
-                    if stat.type == "inbound-rtp" {
-                        let kind = ((stat.values["kind"] as? String) ?? (stat.values["mediaType"] as? String) ?? "")
-                            .lowercased()
-                        guard kind == "video" else { continue }
-                        if let received = (stat.values["packetsReceived"] as? NSNumber)?.int64Value
-                            ?? (stat.values["packetsReceived"] as? Int64) {
-                            inboundVideoPacketsReceived += received
-                        }
-                        if let lost = (stat.values["packetsLost"] as? NSNumber)?.int64Value
-                            ?? (stat.values["packetsLost"] as? Int64) {
-                            inboundVideoPacketsLost += max(0, lost)
-                        }
-                        continue
-                    }
                     guard stat.type == "candidate-pair" else { continue }
                     let selected = (stat.values["selected"] as? Bool) ?? (stat.values["selected"] as? NSNumber)?.boolValue ?? false
                     let nominated = (stat.values["nominated"] as? Bool) ?? (stat.values["nominated"] as? NSNumber)?.boolValue ?? false
@@ -1172,57 +1148,8 @@ extension RTCSession {
                     }
                 }
 
-                let previousInbound = await self.adaptiveInboundVideoRtpTotals(for: normalizedId)
-                let inboundVideoLossFraction = await self.updateAdaptiveInboundVideoLossFraction(
-                    connectionId: normalizedId,
-                    packetsReceived: inboundVideoPacketsReceived,
-                    packetsLost: inboundVideoPacketsLost,
-                    previous: previousInbound
-                )
-
-                var targets: AdaptiveVideoTargets
-                let reportedAvailableBps: Int?
-                if let available = availableOutgoingBps, available > 0 {
-                    targets = RTCAdaptiveVideoTargets.compute(
-                        cfg: cfg,
-                        isOneToOneSfu: isOneToOneSfu,
-                        reportedAvailableOutgoingBps: available,
-                        currentRttSeconds: currentRttSeconds,
-                        availableIncomingBitrateBps: availableIncomingBps,
-                        inboundVideoLossFraction: inboundVideoLossFraction
-                    )
-                    reportedAvailableBps = Int(available)
-                } else {
-                    targets = RTCAdaptiveVideoTargets.conservativeStartupTargets(
-                        cfg: cfg,
-                        isOneToOneSfu: isOneToOneSfu
-                    )
-                    reportedAvailableBps = nil
-                }
-
-                if SfuSignalingUplinkYieldPolicy.shouldYield(
-                    isGroupOrConference: !isOneToOneSfu,
-                    essentialInFlightCount: await self.essentialOutboundInFlightCount(for: normalizedId)
-                ) {
-                    targets = RTCAdaptiveVideoTargets.survivalTargets(cfg: cfg)
-                }
-
-                let lastApplied = await self.adaptiveVideoLastAppliedByConnectionId[normalizedId]
-                let deltaOk = RTCAdaptiveVideoTargets.shouldApply(targets, lastApplied: lastApplied)
-
-                if deltaOk {
-                    await self.applyVideoSenderTargets(targets, connection: current)
-                    await self.setAdaptiveVideoLastApplied(
-                        connectionId: normalizedId,
-                        bitrateBps: targets.maxBitrateBps,
-                        framerate: targets.maxFramerate,
-                        scaleResolutionDownBy: targets.scaleResolutionDownBy
-                    )
-                    self.logger.log(
-                        level: .debug,
-                        message: "Adaptive video send applied (connId=\(normalizedId) oneToOne=\(isOneToOneSfu)): maxBitrateBps=\(targets.maxBitrateBps) maxFramerate=\(targets.maxFramerate) scaleResolutionDownBy=\(targets.scaleResolutionDownBy) reportedAvailableBps=\(reportedAvailableBps.map(String.init) ?? "nil")"
-                    )
-                }
+                let targets = await self.cameraTargets(for: current, availableOutgoingBps: availableOutgoingBps)
+                await self.applyVideoSenderTargets(targets, connection: current)
 
                 func bucketByBitrate(_ bps: Double) -> RTCNetworkQuality {
                     if bps < 150_000 { return .veryPoor }
@@ -1260,7 +1187,7 @@ extension RTCSession {
                 await self.emitNetworkQualityUpdateIfNeeded(
                     connectionId: normalizedId,
                     quality: quality,
-                    availableOutgoingBitrateBps: reportedAvailableBps,
+                    availableOutgoingBitrateBps: availableOutgoingBps.map { Int($0) },
                     availableIncomingBitrateBps: availableIncomingBps.map { Int($0) },
                     rttMs: rttMs,
                     appliedVideoMaxBitrateBps: targets.maxBitrateBps,
@@ -1268,8 +1195,7 @@ extension RTCSession {
                     nowUptimeNs: nowUptimeNs
                 )
 
-                let sleepNs: UInt64 = deltaOk ? 2_000_000_000 : 5_000_000_000
-                try? await Task.sleep(nanoseconds: sleepNs)
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
 
@@ -1282,42 +1208,13 @@ extension RTCSession {
             task.cancel()
         }
         adaptiveVideoLastAppliedByConnectionId.removeValue(forKey: normalizedId)
-        adaptiveInboundVideoRtpTotalsByConnectionId.removeValue(forKey: normalizedId)
 #if os(iOS)
         adaptiveVideoThermalStateByConnectionId.removeValue(forKey: normalizedId)
 #endif
     }
 
-    private func setAdaptiveVideoLastApplied(connectionId: String, bitrateBps: Int, framerate: Int, scaleResolutionDownBy: Double) {
-        adaptiveVideoLastAppliedByConnectionId[connectionId] = (bitrateBps, framerate, scaleResolutionDownBy)
-    }
-
-    private func adaptiveInboundVideoRtpTotals(
-        for connectionId: String
-    ) -> (packetsReceived: Int64, packetsLost: Int64)? {
-        adaptiveInboundVideoRtpTotalsByConnectionId[connectionId]
-    }
-
-    private func updateAdaptiveInboundVideoLossFraction(
-        connectionId: String,
-        packetsReceived: Int64,
-        packetsLost: Int64,
-        previous: (packetsReceived: Int64, packetsLost: Int64)?
-    ) -> Double? {
-        adaptiveInboundVideoRtpTotalsByConnectionId[connectionId] = (
-            packetsReceived: packetsReceived,
-            packetsLost: packetsLost
-        )
-        guard let previous else { return nil }
-        let deltaReceived = max(Int64(0), packetsReceived - previous.packetsReceived)
-        let deltaLost = max(Int64(0), packetsLost - previous.packetsLost)
-        let denom = deltaReceived + deltaLost
-        guard denom > 0 else { return nil }
-        return Double(deltaLost) / Double(denom)
-    }
-
 #if os(iOS)
-    private func thermalAdjustedAdaptiveVideoConfig(
+    func thermalAdjustedAdaptiveVideoConfig(
         _ baseConfig: RTCVideoQualityProfile.AdaptiveConfig,
         connectionId: String
     ) -> RTCVideoQualityProfile.AdaptiveConfig {

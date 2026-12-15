@@ -291,9 +291,8 @@ actor PreviewViewRender: RendererDelegate {
         }
         session.addOutput(output)
         
-        let mirrorLocalVideo = Self.resolvedLocalVideoMirroredUserDefaults()
         for connection in output.connections {
-            applyManualVideoMirroring(mirrorLocalVideo, to: connection)
+            applyManualVideoMirroring(false, to: connection)
 #if os(iOS)
             await applyInitialVideoRotation(to: connection)
 #elseif os(macOS)
@@ -313,17 +312,10 @@ actor PreviewViewRender: RendererDelegate {
         }
 #endif
         self.logger.log(level: .debug, message: "Created the Capture Session")
-        applyLocalVideoMirroringToPreviewLayerConnection(mirrorLocalVideo)
+        await applyLocalVideoMirroringFromUserDefaults()
 #if os(iOS)
         await reapplyCaptureVideoOrientation()
 #endif
-    }
-
-    /// Reads ``PQSRTCCallUIPreferences/localVideoMirroredUserDefaultsKey``; missing key defaults to `true`.
-    nonisolated private static func resolvedLocalVideoMirroredUserDefaults() -> Bool {
-        let key = PQSRTCCallUIPreferences.localVideoMirroredUserDefaultsKey
-        if UserDefaults.standard.object(forKey: key) == nil { return true }
-        return UserDefaults.standard.bool(forKey: key)
     }
 
     nonisolated private static func resolvedPreferredVideoCaptureDeviceUID() -> String? {
@@ -352,7 +344,6 @@ actor PreviewViewRender: RendererDelegate {
     /// Hot-swaps the active video input to match ``PQSRTCCallUIPreferences/preferredVideoCaptureDeviceUIDKey`` (no-op if the session is not running yet).
     func applyPreferredVideoCaptureDeviceFromUserDefaults() async {
         guard let session = layer.session, session.isRunning else { return }
-        let mirrorLocalVideo = Self.resolvedLocalVideoMirroredUserDefaults()
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         for input in session.inputs {
@@ -381,7 +372,7 @@ actor PreviewViewRender: RendererDelegate {
         for output in session.outputs {
             guard let videoOutput = output as? AVCaptureVideoDataOutput else { continue }
             for connection in videoOutput.connections {
-                applyManualVideoMirroring(mirrorLocalVideo, to: connection)
+                applyManualVideoMirroring(false, to: connection)
 #if os(iOS)
                 await applyInitialVideoRotation(to: connection)
 #elseif os(macOS)
@@ -391,12 +382,7 @@ actor PreviewViewRender: RendererDelegate {
 #endif
             }
         }
-        applyLocalVideoMirroringToPreviewLayerConnection(mirrorLocalVideo)
-    }
-
-    private func applyLocalVideoMirroringToPreviewLayerConnection(_ mirrored: Bool) {
-        guard let connection = layer.connection else { return }
-        applyManualVideoMirroring(mirrored, to: connection)
+        await applyLocalVideoMirroringFromUserDefaults()
     }
 
     /// macOS (`AVCaptureConnection_Tundra`) throws if `isVideoMirrored` is set while `automaticallyAdjustsVideoMirroring` is true.
@@ -406,24 +392,20 @@ actor PreviewViewRender: RendererDelegate {
         connection.isVideoMirrored = mirrored
     }
 
-    /// Re-applies mirroring for the capture session’s video output connections and the on-screen preview layer.
-    func applyLocalVideoMirroringFromUserDefaults() {
-        let mirrored = Self.resolvedLocalVideoMirroredUserDefaults()
-        guard let session = layer.session else {
-            applyLocalVideoMirroringToPreviewLayerConnection(mirrored)
-            return
-        }
-        for output in session.outputs {
-            guard let videoOutput = output as? AVCaptureVideoDataOutput else { continue }
-            for connection in videoOutput.connections {
-                applyManualVideoMirroring(mirrored, to: connection)
-            }
-        }
-        applyLocalVideoMirroringToPreviewLayerConnection(mirrored)
+    /// Shows the user their own camera as a mirror would, if they want that and it is not the one
+    /// on the back. What is sent stays as the camera sees it: mirrored, others read text backwards.
+    func applyLocalVideoMirroringFromUserDefaults() async {
+        let camera = layer.session?.inputs.lazy.compactMap { ($0 as? AVCaptureDeviceInput)?.device }.first
+        let mirrored = PQSRTCCallUIPreferences.resolvedLocalVideoMirroredEnabled() && camera?.position != .back
+        if let connection = layer.connection { applyManualVideoMirroring(mirrored, to: connection) }
+        let view = delegate
+        await MainActor.run { view?.mirrorsPicture = mirrored }
     }
 
 #if os(iOS)
-    private func applySustainedCallFrameRate(to captureDevice: AVCaptureDevice, fps: Int32 = 15) {
+    /// Up to `fps` pictures a second, and down to 15 in the dark, where a longer exposure
+    /// gives a clearer picture.
+    private func applySustainedCallFrameRate(to captureDevice: AVCaptureDevice, fps: Int32 = 24) {
         let requestedFps = Double(fps)
         guard captureDevice.activeFormat.videoSupportedFrameRateRanges.contains(where: {
             requestedFps >= $0.minFrameRate && requestedFps <= $0.maxFrameRate
@@ -435,9 +417,8 @@ actor PreviewViewRender: RendererDelegate {
         do {
             try captureDevice.lockForConfiguration()
             defer { captureDevice.unlockForConfiguration() }
-            let frameDuration = CMTime(value: 1, timescale: fps)
-            captureDevice.activeVideoMinFrameDuration = frameDuration
-            captureDevice.activeVideoMaxFrameDuration = frameDuration
+            captureDevice.activeVideoMinFrameDuration = CMTime(value: 1, timescale: fps)
+            captureDevice.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: min(fps, 15))
             logger.log(level: .info, message: "Configured iOS camera capture fps=\(fps) for sustained video call")
         } catch {
             logger.log(level: .warning, message: "Unable to configure iOS camera sustained fps=\(fps): \(error.localizedDescription)")
@@ -751,6 +732,7 @@ actor PreviewViewRender: RendererDelegate {
     /// Matches `SampleBufferViewRenderer`: AppKit-backed views can report zero width/height until layout;
     /// Metal needs a positive destination size.
     private func resolveRenderableBounds() async -> CGSize {
+        if let pixels = await delegate?.currentDrawableSize() { return pixels }
         let hostBounds = await bounds.size
         if hostBounds.width > 0, hostBounds.height > 0 {
             return hostBounds
@@ -813,7 +795,7 @@ actor PreviewViewRender: RendererDelegate {
                 }
 
                 if PQSRTCDiagnostics.criticalBugLoggingEnabled, injectedFrameCount % 900 == 0 {
-                    // Roughly every minute at 15fps. Enough for long-call diagnostics without heaty log churn.
+                    // Roughly twice a minute. Enough for long-call diagnostics without heaty log churn.
                     let lastMsAgo: UInt64 = {
                         let now = DispatchTime.now().uptimeNanoseconds
                         guard now >= lastInjectionUptimeNs else { return 0 }

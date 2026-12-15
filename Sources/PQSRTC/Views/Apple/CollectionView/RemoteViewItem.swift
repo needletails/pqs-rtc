@@ -138,11 +138,20 @@ public final class VideoViews {
         return views
     }
     
-    /// Adds a video view model to the collection.
-    /// 
-    /// - Parameter viewModel: The video view model to add
-    public func addView(_ viewModel: VideoViewModel) {
-        views.append(viewModel)
+    /// Adds a video view model to the collection, unless it has a view of that name.
+    ///
+    /// Views are made in steps that wait, and two callers can make the same one at once. The
+    /// second one's is turned away here, so nobody is shown twice.
+    ///
+    /// - Parameters:
+    ///   - viewModel: The video view model to add
+    ///   - index: Where it goes; nil for the end.
+    /// - Returns: Whether it was added.
+    @discardableResult
+    public func addView(_ viewModel: VideoViewModel, at index: Int? = nil) -> Bool {
+        guard !views.contains(where: { $0.videoView.contextName == viewModel.videoView.contextName }) else { return false }
+        views.insert(viewModel, at: index ?? views.count)
+        return true
     }
     
     /// Removes a video view model from the collection.

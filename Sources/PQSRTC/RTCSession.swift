@@ -564,11 +564,7 @@ public actor RTCSession {
     //
     // Mirrors the Apple implementation.
     var adaptiveVideoSendTasksByConnectionId: [String: Task<Void, Never>] = [:]
-    var adaptiveVideoLastAppliedByConnectionId: [String: (bitrateBps: Int, framerate: Int, scaleResolutionDownBy: Double)] = [:]
-    /// Last logged adaptive yield / fps / scale transition (info, once per change).
-    var adaptiveVideoLastLoggedYieldByConnectionId: [String: (fps: Int, scale: Double, yield: Bool, inFlight: Int)] = [:]
-    /// Prior inbound video RTP totals for recent loss-fraction in adaptive survival.
-    var adaptiveInboundVideoRtpTotalsByConnectionId: [String: (packetsReceived: Int64, packetsLost: Int64)] = [:]
+    var adaptiveVideoLastAppliedByConnectionId: [String: AdaptiveVideoTargets] = [:]
     /// Last inbound video counters snapshot per connection (Android renderer recovery sampler).
     var lastInboundVideoCountersByConnectionId: [String: AndroidInboundVideoCounters] = [:]
 #endif
@@ -602,16 +598,10 @@ public actor RTCSession {
 
     // MARK: - Adaptive video send control (Apple platforms)
     //
-    // Group calls via SFU do not transcode. We therefore adapt the *sender* egress ceiling
-    // using `availableOutgoingBitrate` from the selected ICE candidate pair.
-    //
-    // This allows:
-    // - low bandwidth: keep bitrate/fps low to avoid freezes
-    // - good bandwidth: raise bitrate/fps automatically for better quality
+    // SwiftRTC keeps the camera within the measured bandwidth; the loop sets the limits on
+    // top (`AdaptiveVideoTargets`) and tells the app how good the network is.
     var adaptiveVideoSendTasksByConnectionId: [String: Task<Void, Never>] = [:]
-    var adaptiveVideoLastAppliedByConnectionId: [String: (bitrateBps: Int, framerate: Int, scaleResolutionDownBy: Double)] = [:]
-    /// Prior inbound video RTP totals for recent loss-fraction in adaptive survival.
-    var adaptiveInboundVideoRtpTotalsByConnectionId: [String: (packetsReceived: Int64, packetsLost: Int64)] = [:]
+    var adaptiveVideoLastAppliedByConnectionId: [String: AdaptiveVideoTargets] = [:]
 #if os(iOS)
     var adaptiveVideoThermalStateByConnectionId: [String: String] = [:]
 #endif
@@ -1995,9 +1985,8 @@ public actor RTCSession {
 
     /// Updates the SFU/group-call video quality profile.
     ///
-    /// This affects:
-    /// - the initial sender ceiling applied when a video sender is created
-    /// - adaptive sender ceilings once `availableOutgoingBitrate` is available
+    /// It sets the most bits and pictures a second the camera may send, from the next one on.
+    /// Below that the bandwidth decides.
     public func setSfuVideoQualityProfile(_ profile: RTCVideoQualityProfile) {
         sfuVideoQualityProfile = profile
     }

@@ -5,28 +5,24 @@ extension RTCSession {
         essentialOutboundInFlightCountByConnectionId[connectionId.normalizedConnectionId] ?? 0
     }
 
+    /// Counts the offers, answers and key messages going out in a group call. Video makes
+    /// room for them, and comes back once the last one is through.
     func noteEssentialOutbound(
         _ event: SfuSignalingUplinkYieldPolicy.Event,
         connectionId: String
     ) async {
         let connKey = connectionId.normalizedConnectionId
-        let call = await connectionManager.findConnection(with: connKey)?.call
-        guard isGroupOrConferenceSignalingLane(connectionId: connKey, call: call) else { return }
+        let connection = await connectionManager.findConnection(with: connKey)
+        guard isGroupOrConferenceSignalingLane(connectionId: connKey, call: connection?.call) else { return }
         let previous = essentialOutboundInFlightCount(for: connKey)
         let next = SfuSignalingUplinkYieldPolicy.nextEssentialInFlightCount(
             current: previous,
             event: event
         )
-        if next == 0 {
-            essentialOutboundInFlightCountByConnectionId.removeValue(forKey: connKey)
-        } else {
-            essentialOutboundInFlightCountByConnectionId[connKey] = next
-        }
-        guard SfuSignalingUplinkYieldPolicy.shouldApplyImmediately(
-            previousCount: previous,
-            newCount: next
-        ) else { return }
-        await applySfuUplinkYieldTargets(connectionId: connKey)
+        essentialOutboundInFlightCountByConnectionId[connKey] = next == 0 ? nil : next
+        guard SfuSignalingUplinkYieldPolicy.changesLimits(previousCount: previous, newCount: next),
+              let connection, connection.call.supportsVideo else { return }
+        applyVideoSenderTargets(cameraTargets(for: connection), connection: connection)
     }
 
     func isGroupOrConferenceSignalingLane(connectionId: String, call: Call? = nil) -> Bool {
@@ -37,40 +33,5 @@ extension RTCSession {
         guard looksGroup else { return false }
         if let call { return !Self.isTrueOneToOneSfuRoom(call: call) }
         return true
-    }
-
-    func applySfuUplinkYieldTargets(connectionId: String) async {
-        let connKey = connectionId.normalizedConnectionId
-        guard let connection = await connectionManager.findConnection(with: connKey) else { return }
-        guard connection.call.supportsVideo else { return }
-        let cfg = sfuAdaptiveConfig(for: connection.call)
-        let targets = RTCAdaptiveVideoTargets.survivalTargets(cfg: cfg)
-        applyVideoSenderTargets(targets, connection: connection)
-        adaptiveVideoLastAppliedByConnectionId[connKey] = (
-            bitrateBps: targets.maxBitrateBps,
-            framerate: targets.maxFramerate,
-            scaleResolutionDownBy: targets.scaleResolutionDownBy
-        )
-    }
-
-    func applyVideoSenderTargets(_ targets: AdaptiveVideoTargets, connection: RTCConnection) {
-#if os(Android)
-        rtcClient.setVideoSenderEncodings(
-            maxBitrateBps: targets.maxBitrateBps,
-            maxFramerate: targets.maxFramerate,
-            scaleResolutionDownBy: targets.scaleResolutionDownBy
-        )
-#else
-        for sender in cameraVideoSenders(of: connection) {
-            let params = sender.parameters
-            guard !params.encodings.isEmpty else { continue }
-            for encoding in params.encodings {
-                encoding.maxBitrateBps = NSNumber(value: targets.maxBitrateBps)
-                encoding.maxFramerate = NSNumber(value: targets.maxFramerate)
-                encoding.scaleResolutionDownBy = NSNumber(value: targets.scaleResolutionDownBy)
-            }
-            sender.parameters = params
-        }
-#endif
     }
 }

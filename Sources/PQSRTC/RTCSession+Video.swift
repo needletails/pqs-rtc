@@ -3697,13 +3697,10 @@ extension RTCSession {
         }
 #if !os(Android)
         await setTrackEnabled(RTCVideoTrack.self, isEnabled: isEnabled, with: connection)
-        // Adaptive sender control should only run for SFU group calls while video is enabled.
-        if connection.id.isGroupCall {
-            if isEnabled {
-                await startAdaptiveVideoSendIfNeeded(connectionId: normalizedId)
-            } else {
-                stopAdaptiveVideoSend(connectionId: normalizedId)
-            }
+        if isEnabled {
+            await startAdaptiveVideoSendIfNeeded(connectionId: normalizedId)
+        } else {
+            stopAdaptiveVideoSend(connectionId: normalizedId)
         }
 #elseif os(Android)
         self.rtcClient.setVideoEnabled(isEnabled)
@@ -3725,9 +3722,7 @@ extension RTCSession {
 
         if shouldStartConnectedVideoWork {
             self.rtcClient.startLocalVideoCaptureIfNeeded()
-            if connection.id.isGroupCall {
-                await startAdaptiveVideoSendIfNeeded(connectionId: normalizedId)
-            }
+            await startAdaptiveVideoSendIfNeeded(connectionId: normalizedId)
         }
 #endif
     }
@@ -3743,7 +3738,7 @@ extension RTCSession {
         guard let connection = await connectionManager.findConnection(with: connectionId) else {
             return true
         }
-        if !connection.id.isGroupCall {
+        guard isGroupOrConferenceSignalingLane(connectionId: connection.id, call: connection.call) else {
             return true
         }
         let local = connection.localParticipantId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

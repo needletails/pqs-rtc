@@ -122,25 +122,21 @@ struct CameraOperationsSpareScreenSenderTests {
         let session = fixture.session
         defer { Task { await session.shutdown(with: nil) } }
         let screenEncodingsBefore = fixture.screenSender.parameters.encodings.map {
-            [$0.maxBitrateBps, $0.maxFramerate, $0.scaleResolutionDownBy]
+            [$0.maxBitrateBps, $0.maxFramerate]
         }
 
         guard let connection = await fixture.session.connectionManager.findConnection(with: connectionId) else {
             Issue.record("connection missing")
             return
         }
-        let targets = AdaptiveVideoTargets(
-            maxBitrateBps: RTCAdaptiveVideoTargets.survivalBitrateBps,
-            maxFramerate: RTCAdaptiveVideoTargets.survivalFramerate,
-            scaleResolutionDownBy: RTCAdaptiveVideoTargets.survivalScaleResolutionDownBy
-        )
+        let targets = RTCAdaptiveVideoTargets.whileSignalling
         await fixture.session.applyVideoSenderTargets(targets, connection: connection)
 
         let cameraEncoding = try #require(fixture.cameraSender.parameters.encodings.first)
         #expect(cameraEncoding.maxFramerate?.intValue == targets.maxFramerate)
-        #expect(cameraEncoding.scaleResolutionDownBy?.doubleValue == targets.scaleResolutionDownBy)
+        #expect(cameraEncoding.maxBitrateBps?.intValue == targets.maxBitrateBps)
         let screenEncodingsAfter = fixture.screenSender.parameters.encodings.map {
-            [$0.maxBitrateBps, $0.maxFramerate, $0.scaleResolutionDownBy]
+            [$0.maxBitrateBps, $0.maxFramerate]
         }
         #expect(screenEncodingsAfter == screenEncodingsBefore)
     }

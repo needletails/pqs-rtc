@@ -23,10 +23,12 @@ final class RTCVideoSource: NSObject, Sendable {
     /// The last picture of a screen, and when it came.
     private let last = Mutex<(frame: RTCVideoFrame, at: ContinuousClock.Instant)?>(nil)
     private let repeater = Mutex<Task<Void, Never>?>(nil)
+    let isScreen: Bool
 
     /// A screen gives a picture only when it changes. `isScreen` sends the last one again
     /// once a second while it is still, so a viewer who joins or lost it gets to see it.
     init(isScreen: Bool = false) {
+        self.isScreen = isScreen
         super.init()
         guard isScreen else { return }
         repeater.withLock {
@@ -42,7 +44,7 @@ final class RTCVideoSource: NSObject, Sendable {
     deinit { repeater.withLock { $0?.cancel() } }
 
     func deliver(_ frame: RTCVideoFrame) {
-        if repeater.withLock({ $0 != nil }) { last.withLock { $0 = (frame, .now) } }
+        if isScreen { last.withLock { $0 = (frame, .now) } }
         send(frame)
     }
 
@@ -130,6 +132,9 @@ public final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
 
     deinit { source?.remove(ObjectIdentifier(self)) }
 
+    /// The track shows this device's screen.
+    var isScreen: Bool { source?.isScreen == true }
+
     func add(_ renderer: any RTCVideoRenderer) {
         renderers.withLock { list in
             if !list.contains(where: { $0 === renderer }) { list.append(renderer) }
@@ -162,7 +167,6 @@ final class RTCRtpEncodingParameters {
     var isActive = true
     var maxBitrateBps: NSNumber?
     var maxFramerate: NSNumber?
-    var scaleResolutionDownBy: NSNumber?
 }
 
 /// A copy of a sender's settings: changes count once it is assigned back to `parameters`.
@@ -176,7 +180,6 @@ public final class RTCRtpSender: NSObject, @unchecked Sendable {
         var isActive = true
         var maxBitrate: Int?
         var maxFrameRate: Int?
-        var scale: Double?
     }
 
     private struct State {
@@ -231,14 +234,13 @@ public final class RTCRtpSender: NSObject, @unchecked Sendable {
             copy.isActive = encoding.isActive
             copy.maxBitrateBps = encoding.maxBitrate.map { NSNumber(value: $0) }
             copy.maxFramerate = encoding.maxFrameRate.map { NSNumber(value: $0) }
-            copy.scaleResolutionDownBy = encoding.scale.map { NSNumber(value: $0) }
             return RTCRtpParameters([copy])
         }
         set {
             guard let new = newValue.encodings.first else { return }
             state.withLock {
                 $0.encoding = Encoding(isActive: new.isActive, maxBitrate: new.maxBitrateBps?.intValue,
-                                       maxFrameRate: new.maxFramerate?.intValue, scale: new.scaleResolutionDownBy?.doubleValue)
+                                       maxFrameRate: new.maxFramerate?.intValue)
             }
         }
     }
@@ -298,8 +300,10 @@ public final class RTCRtpSender: NSObject, @unchecked Sendable {
         let (track, encoding) = state.withLock { ($0.track, $0.encoding) }
         guard let track, encoding.isActive, await transceiver.sends, let picture = frame.encoderFrame else { return }
         await video.setEnabled(track.isEnabled)
+        // A camera's pictures take the size their bitrate carries (0); a screen's text must
+        // stay readable.
         try? await video.setLimits(maxBitrate: encoding.maxBitrate, maxFramesPerSecond: encoding.maxFrameRate,
-                                   scaleResolutionDownBy: encoding.scale)
+                                   scaleResolutionDownBy: (track as? RTCVideoTrack)?.isScreen == true ? 1 : 0)
         _ = try? await video.send(picture)
     }
 

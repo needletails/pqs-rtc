@@ -967,7 +967,7 @@ public final class VideoCallViewController: UICollectionViewController {
             return
         }
         await applyRemoteCameraAspectPolicy(to: remoteVideoView)
-        videoViews.views.append(.init(videoView: remoteVideoView))
+        guard videoViews.addView(.init(videoView: remoteVideoView)) else { return }
         await performQuery(removePreview: true)
         scheduleConnectedLocalPreviewStyleReapply()
         
@@ -1440,17 +1440,8 @@ public final class VideoCallViewController: UICollectionViewController {
             connectionId: connectionId,
             isScreenShare: false
         )
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async { [weak self] in
-                guard let self else {
-                    continuation.resume()
-                    return
-                }
-                self.videoViews.views.append(model)
-                self.detachLocalPreviewForConnectedLayoutIfNeeded()
-                continuation.resume()
-            }
-        }
+        guard videoViews.addView(model) else { return }
+        detachLocalPreviewForConnectedLayoutIfNeeded()
         await performQuery(removePreview: true)
         configureLocalPreviewIfNeeded()
 
@@ -1614,7 +1605,7 @@ public final class VideoCallViewController: UICollectionViewController {
         }
 
         let model = VideoViewModel(videoView: screenView, participantId: participantId, connectionId: connectionId)
-        videoViews.views.insert(model, at: 0)
+        guard videoViews.addView(model, at: 0) else { return }
         detachLocalPreviewForConnectedLayoutIfNeeded()
         await performQuery(removePreview: true)
         configureLocalPreviewIfNeeded()

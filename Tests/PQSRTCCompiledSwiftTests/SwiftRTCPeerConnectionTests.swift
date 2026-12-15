@@ -23,6 +23,20 @@ struct SwiftRTCPeerConnectionTests {
         #expect((inbound.values["packetsReceived"] as? NSNumber)?.intValue ?? 0 > 0)
     }
 
+    /// On a narrow path a camera is sent smaller and sharp; a screen at full size, to be read.
+    @Test("a camera takes the size its bitrate carries, a screen keeps its own", arguments: [false, true])
+    func pictureSize(isScreen: Bool) async throws {
+        let call = try await LoopbackCall(requiresFrameEncryption: false, only: "vp8", source: RTCVideoSource(isScreen: isScreen), width: 1_280, height: 720)
+        defer { call.close() }
+        let sender = try #require(call.caller.senders.first)
+        let limits = sender.parameters
+        limits.encodings.first?.maxBitrateBps = 200_000
+        sender.parameters = limits
+        #expect(try await call.connects())
+        #expect(await call.picturesArrive(within: 10))
+        #expect(call.receivedSize == (isScreen ? CGSize(width: 1_280, height: 720) : CGSize(width: 640, height: 360)))
+    }
+
     /// An encrypted call must never fall back to media the SFU can read.
     @Test("with frame encryption required and no cryptor, nothing is sent or shown")
     func encryptedCallWithoutCryptorCarriesNothing() async throws {
@@ -363,11 +377,11 @@ struct SwiftRTCPeerConnectionTests {
 }
 
 /// Thirty pictures a second.
-private func filming(into source: RTCVideoSource) -> Task<Void, Never> {
+private func filming(into source: RTCVideoSource, width: Int = 320, height: Int = 240) -> Task<Void, Never> {
     Task {
         let capturer = RTCVideoCapturer()
         var pixels: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &pixels)
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &pixels)
         while !Task.isCancelled, let pixels {
             source.capturer(capturer, didCapture: RTCVideoFrame(
                 buffer: RTCCVPixelBuffer(pixelBuffer: pixels), rotation: ._0, timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds)))
@@ -451,14 +465,14 @@ private func keeping(_ codec: String, in sdp: String) -> String {
 private final class LoopbackCall: @unchecked Sendable {
     let caller: RTCPeerConnection
     let callee: RTCPeerConnection
-    private let source = RTCVideoSource()
     private let callerEvents = Trickle(), calleeEvents = Trickle()
     /// What the caller takes for its device's addresses.
     let callerAddresses = AddressList()
     private let screen = Screen()
     private let camera: Task<Void, Never>
 
-    init(requiresFrameEncryption: Bool, calleeRequiresFrameEncryption: Bool? = nil, only codec: String? = nil, editOffer: (String) -> String = { $0 }) async throws {
+    init(requiresFrameEncryption: Bool, calleeRequiresFrameEncryption: Bool? = nil, only codec: String? = nil,
+         source: RTCVideoSource = RTCVideoSource(), width: Int = 320, height: Int = 240, editOffer: (String) -> String = { $0 }) async throws {
         func connection(_ encrypted: Bool, _ delegate: Trickle, _ addresses: AddressList) -> RTCPeerConnection {
             let configuration = RTCConfiguration()
             configuration.requiresFrameEncryption = encrypted
@@ -469,7 +483,7 @@ private final class LoopbackCall: @unchecked Sendable {
         callerEvents.send = { [weak callee] in try? await callee?.add($0) }
         calleeEvents.send = { [weak caller] in try? await caller?.add($0) }
 
-        camera = filming(into: source)
+        camera = filming(into: source, width: width, height: height)
 
         let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         _ = try #require(caller.add(RTCVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))

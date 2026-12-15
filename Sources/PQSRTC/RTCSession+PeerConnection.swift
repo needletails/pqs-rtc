@@ -23,46 +23,6 @@ import AVFoundation
 
 extension RTCSession {
 
-    // MARK: - SFU (group call) video sender limits
-#if !os(Android)
-    /// Applies conservative send limits for SFU/group calls.
-    ///
-    /// Rationale: `swift-sfu` does not transcode, and offers show no simulcast layers.
-    /// If iOS publishes at too high a bitrate for the real uplink, receivers can freeze
-    /// until keyframes (loss/jitter + PLI recovery). Capping sender egress is the highest
-    /// impact fix for the "remote video freeze/burst" symptom on poor uplinks.
-    private func applySfuVideoSenderLimitsIfNeeded(sender: RTCRtpSender, call: Call) {
-        // Only enforce for SFU/group calls (our convention: connection id prefixed with "#").
-        // Avoid changing plain P2P behavior unless explicitly needed.
-        guard sender.track?.kind == kRTCMediaStreamTrackKindVideo else { return }
-
-        let isOneToOneSfu = Self.isTrueOneToOneSfuRoom(call: call)
-        // Start conservative until candidate-pair stats are available; the adaptive loop ramps up.
-        let cfg = sfuAdaptiveConfig(for: call)
-        let targets = RTCAdaptiveVideoTargets.conservativeStartupTargets(
-            cfg: cfg,
-            isOneToOneSfu: isOneToOneSfu
-        )
-
-        let params = sender.parameters
-        guard !params.encodings.isEmpty else { return }
-
-        for encoding in params.encodings {
-            // Keep existing active/priority semantics; set a *starting* ceiling only.
-            // The adaptive send loop will raise/lower these as network conditions change.
-            if encoding.maxBitrateBps == nil {
-                encoding.maxBitrateBps = NSNumber(value: targets.maxBitrateBps)
-            }
-            if encoding.maxFramerate == nil {
-                encoding.maxFramerate = NSNumber(value: targets.maxFramerate)
-            }
-            encoding.scaleResolutionDownBy = NSNumber(value: targets.scaleResolutionDownBy)
-        }
-        sender.parameters = params
-    }
-
-#endif
-
     /// Immediately releases local camera, microphone, and screen-capture resources for an ending call.
     ///
     /// This is intentionally separate from full signaling/peer-connection teardown so UI end actions
@@ -219,6 +179,10 @@ extension RTCSession {
         call.sharedCommunicationId.isGroupCall
             || groupCall(forSfuIdentity: call.sharedCommunicationId) != nil
             || call.channelWireId.map { groupCall(forSfuIdentity: $0) != nil } == true
+    }
+
+    func connectsToServer(_ connection: RTCConnection) -> Bool {
+        connection.id.isGroupCall || connectsToServer(connection.call)
     }
 
     /// The servers a connection asks. One to the conference server asks no STUN server: the
@@ -679,10 +643,8 @@ extension RTCSession {
             let maybeVideoSender = updatedConnection.peerConnection.add(videoTrack.track, streamIds: [id])
 
 #if !os(Android)
-            // Apply SFU/group-call sender caps and codec preferences immediately.
-            // This prevents iOS from overshooting uplink defaults before negotiation settles.
-            if updatedConnection.id.isGroupCall, let videoSender = maybeVideoSender {
-                applySfuVideoSenderLimitsIfNeeded(sender: videoSender, call: updatedConnection.call)
+            if connectsToServer(updatedConnection) {
+                applyVideoSenderTargets(cameraTargets(for: updatedConnection), connection: updatedConnection)
             }
 #endif
             

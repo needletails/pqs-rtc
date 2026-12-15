@@ -1778,7 +1778,7 @@ public final class VideoCallViewController: NSViewController {
             connectionId: connectionId,
             isScreenShare: false
         )
-        videoViews.addView(model)
+        guard videoViews.addView(model) else { return }
         await performQuery(removePreview: previewDetachedToOverlay)
         await waitForMountedVideoView(cameraView)
 
@@ -1902,7 +1902,7 @@ public final class VideoCallViewController: NSViewController {
         }
 
         let model = VideoViewModel(videoView: screenView, participantId: participantId, connectionId: normalizedId)
-        videoViews.views.insert(model, at: 0)
+        guard videoViews.addView(model, at: 0) else { return }
         await promoteLocalScreenSharePresentationLayout()
         await waitForMountedVideoView(screenView)
         await refreshMountedVideoRendererBounds()
@@ -2093,7 +2093,7 @@ public final class VideoCallViewController: NSViewController {
         }
 
         let model = VideoViewModel(videoView: screenView, participantId: participantId, connectionId: connectionId)
-        videoViews.views.insert(model, at: 0)
+        guard videoViews.addView(model, at: 0) else { return }
         await performQuery(removePreview: previewDetachedToOverlay)
         await waitForMountedVideoView(screenView)
         await refreshMountedVideoRendererBounds()

@@ -86,7 +86,9 @@ typedef struct {
     float2 textureCoordinate;
 } TextureMappingVertex;
 
-vertex TextureMappingVertex mapTexture(unsigned int vertex_id [[ vertex_id ]]) {
+// xScale is 1, or -1 for a mirrored picture.
+vertex TextureMappingVertex mapTexture(unsigned int vertex_id [[ vertex_id ]],
+                                       constant float &xScale [[ buffer(0) ]]) {
     float4x4 renderedCoordinates = float4x4(float4( -1.0, -1.0, 0.0, 1.0 ),
                                             float4(  1.0, -1.0, 0.0, 1.0 ),
                                             float4( -1.0,  1.0, 0.0, 1.0 ),
@@ -97,7 +99,7 @@ vertex TextureMappingVertex mapTexture(unsigned int vertex_id [[ vertex_id ]]) {
                                            float2( 0.0, 0.0 ),
                                            float2( 1.0, 0.0 ));
     TextureMappingVertex outVertex;
-    outVertex.renderedCoordinate = renderedCoordinates[vertex_id];
+    outVertex.renderedCoordinate = renderedCoordinates[vertex_id] * float4(xScale, 1.0, 1.0, 1.0);
     outVertex.textureCoordinate = textureCoordinates[vertex_id];
     
     return outVertex;

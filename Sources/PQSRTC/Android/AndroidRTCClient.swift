@@ -37,8 +37,6 @@ struct AndroidAdaptiveNetworkStats: Sendable {
     /// Nil: SwiftRTC does not estimate it.
     var availableIncomingBitrateBps: Double?
     var currentRttSeconds: Double?
-    var inboundVideoPacketsReceived: Int64 = 0
-    var inboundVideoPacketsLost: Int64 = 0
 }
 
 /// The device's camera and screen. Starting one returns at once, and a start that a stop
@@ -215,13 +213,12 @@ final class AndroidRTCClient: Sendable {
     func stopLocalVideo() { capture.stopCamera() }
 
     /// What the camera's sender may use. It takes effect at once.
-    func setVideoSenderEncodings(maxBitrateBps: Int, maxFramerate: Int, scaleResolutionDownBy: Double) {
+    func setVideoSenderEncodings(maxBitrateBps: Int, maxFramerate: Int) {
         guard let sender = state.withLock({ $0.connection })?.senders.first(where: \.sendsCamera) else { return }
         let parameters = sender.parameters
         for encoding in parameters.encodings {
             encoding.maxBitrateBps = NSNumber(value: maxBitrateBps)
             encoding.maxFramerate = NSNumber(value: maxFramerate)
-            encoding.scaleResolutionDownBy = NSNumber(value: scaleResolutionDownBy)
         }
         sender.parameters = parameters
     }
@@ -432,14 +429,9 @@ final class AndroidRTCClient: Sendable {
 
     func getAdaptiveNetworkStats() async -> AndroidAdaptiveNetworkStats {
         var stats = AndroidAdaptiveNetworkStats()
-        for entry in await statistics() ?? [] {
-            if entry.isInboundVideo {
-                stats.inboundVideoPacketsReceived += entry.count("packetsReceived")
-                stats.inboundVideoPacketsLost += max(0, entry.count("packetsLost"))
-            } else if entry.type == "candidate-pair" {
-                stats.availableOutgoingBitrateBps = (entry.values["availableOutgoingBitrate"] as? NSNumber)?.doubleValue
-                stats.currentRttSeconds = (entry.values["currentRoundTripTime"] as? NSNumber)?.doubleValue
-            }
+        for entry in await statistics() ?? [] where entry.type == "candidate-pair" {
+            stats.availableOutgoingBitrateBps = (entry.values["availableOutgoingBitrate"] as? NSNumber)?.doubleValue
+            stats.currentRttSeconds = (entry.values["currentRoundTripTime"] as? NSNumber)?.doubleValue
         }
         return stats
     }

@@ -324,7 +324,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     
     // MARK: - Public Methods
     /// Sets the view delegate that receives Metal textures.
-    func setDelegate(_ view: NTMTKView) {
+    func setDelegate(_ view: any BufferToMetalDelegate) {
         self.delegate = view
         logger.log(level: .debug, message: "Delegate set to NTMTKView")
     }
@@ -964,12 +964,13 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         }
     }
 
-    /// Returns a non-zero render target size for Metal conversion.
+    /// Returns a non-zero render target size for Metal conversion: the view's pixels.
     ///
     /// Some host views (especially AppKit-backed collection/grid cells) can initialize this renderer
     /// before layout has established a non-zero frame. In that case we fall back to the layer's
     /// current bounds, and finally to a conservative default.
     private func resolveRenderableBounds() async -> CGSize {
+        if let pixels = await delegate?.currentDrawableSize() { return pixels }
         let hostBounds = await bounds.size
         if hostBounds.width > 0, hostBounds.height > 0 {
             return hostBounds

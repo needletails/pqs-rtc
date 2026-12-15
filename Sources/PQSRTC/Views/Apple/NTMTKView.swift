@@ -27,6 +27,10 @@ import NeedleTailLogger
 protocol BufferToMetalDelegate: AnyObject, Sendable {
     /// Supplies a decoded video frame as an `MTLTexture` to be rendered.
     func passTexture(texture: MTLTexture) async throws
+    /// The view's size in pixels, which a texture is made in. Nil while it is not on screen.
+    @MainActor func currentDrawableSize() -> CGSize?
+    /// Whether the view shows its pictures as a mirror would.
+    @MainActor var mirrorsPicture: Bool { get set }
 }
 
 /// Metal-backed view used for video rendering on Apple platforms.
@@ -95,6 +99,8 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
     /// If this were weak, the renderer could be deallocated immediately after `startRendering()`,
     /// resulting in "track attached, but no frames rendered".
     var renderer: RendererDelegate?
+    /// Set for the user's own camera by ``PreviewViewRender``.
+    var mirrorsPicture = false
     @MainActor private(set) var prefersAspectFit = false
     @MainActor private(set) var fillsWhenOrientationMatches = false
     /// Fired when the remote upright frame crosses portrait ↔ landscape. Used to
@@ -152,12 +158,7 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
             logger.log(level: .error, message: "Metal device not available")
             return nil
         }
-#if SWIFT_PACKAGE
-        library = try? mtlDevice.makeDefaultLibrary(bundle: Bundle.module)
-#else
-        let frameworkBundle = Bundle(for: RTCSession.self)
-        library = try? mtlDevice.makeDefaultLibrary(bundle: frameworkBundle)
-#endif
+        library = try? MetalProcessor.makeShaderLibrary(device: mtlDevice)
         guard let library,
               let vertexFunction = library.makeFunction(name: "mapTexture"),
               let fragmentFunction = library.makeFunction(name: "displayTexture")
@@ -849,9 +850,7 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
     /// `requestDrawIfPossible()` sets `metalDrawInFlight` before layout-heavy work; this method must clear it on failure and via the command buffer completion handler on success.
     @MainActor
     private func handleOutputStream(_ metalCommandQueue: MTLCommandQueue) {
-        guard let texture = self.texture,
-              let renderPipelineState = self.renderPipelineState
-        else {
+        guard let texture, renderPipelineState != nil else {
             metalDrawInFlight = false
             return
         }
@@ -889,20 +888,7 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
         // Use exactly one drawable reference for the color attachment and `present`.
         // `currentRenderPassDescriptor` can route through MTKView internals that also touch the
         // layer’s drawable queue and has been associated with “texture after present” faults.
-        let drawableTexture = drawable.texture
-        let fitted = RemoteCameraAspectPolicy.letterboxedRect(
-            sourceWidth: Double(texture.width),
-            sourceHeight: Double(texture.height),
-            destinationWidth: Double(drawableTexture.width),
-            destinationHeight: Double(drawableTexture.height)
-        )
-        let renderPassDescriptor = MTLRenderPassDescriptor()
-        renderPassDescriptor.colorAttachments[0].texture = drawableTexture
-        renderPassDescriptor.colorAttachments[0].loadAction = .clear
-        renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
-        renderPassDescriptor.colorAttachments[0].storeAction = .store
-
-        guard let renderEncoder = cb.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else {
+        guard draw(texture, on: drawable.texture, with: cb) else {
             metalDrawInFlight = false
             if shouldRenderOnMetal {
                 logMetalDiagnostic("Metal present deferred: failed to create render encoder bounds=\(bounds.size) drawableSize=\(drawableSize)")
@@ -910,22 +896,6 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
             }
             return
         }
-
-        renderEncoder.setRenderPipelineState(renderPipelineState)
-        renderEncoder.setViewport(
-            MTLViewport(
-                originX: fitted.x,
-                originY: fitted.y,
-                width: fitted.width,
-                height: fitted.height,
-                znear: 0,
-                zfar: 1
-            )
-        )
-        renderEncoder.setFragmentTexture(texture, index: 0)
-        renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        
-        renderEncoder.endEncoding()
         cb.addCompletedHandler { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -944,8 +914,45 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
         }
     }
 
+    /// Draws `texture` on `drawableTexture`, whole and in proportion.
     @MainActor
-    private func currentDrawableSize() -> CGSize? {
+    func draw(_ texture: MTLTexture, on drawableTexture: MTLTexture, with cb: MTLCommandBuffer) -> Bool {
+        guard let renderPipelineState else { return false }
+        let fitted = RemoteCameraAspectPolicy.letterboxedRect(
+            sourceWidth: Double(texture.width),
+            sourceHeight: Double(texture.height),
+            destinationWidth: Double(drawableTexture.width),
+            destinationHeight: Double(drawableTexture.height)
+        )
+        let renderPassDescriptor = MTLRenderPassDescriptor()
+        renderPassDescriptor.colorAttachments[0].texture = drawableTexture
+        renderPassDescriptor.colorAttachments[0].loadAction = .clear
+        renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
+        renderPassDescriptor.colorAttachments[0].storeAction = .store
+
+        guard let renderEncoder = cb.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else { return false }
+
+        renderEncoder.setRenderPipelineState(renderPipelineState)
+        renderEncoder.setViewport(
+            MTLViewport(
+                originX: fitted.x,
+                originY: fitted.y,
+                width: fitted.width,
+                height: fitted.height,
+                znear: 0,
+                zfar: 1
+            )
+        )
+        var xScale: Float = mirrorsPicture ? -1 : 1
+        renderEncoder.setVertexBytes(&xScale, length: MemoryLayout<Float>.size, index: 0)
+        renderEncoder.setFragmentTexture(texture, index: 0)
+        renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        renderEncoder.endEncoding()
+        return true
+    }
+
+    @MainActor
+    func currentDrawableSize() -> CGSize? {
         guard shouldRenderOnMetal, window != nil else { return nil }
         
         var pointSize = bounds.size

@@ -53,29 +53,13 @@ struct SfuSignalingUplinkYieldPolicyTests {
             essentialInFlightCount: 1))
     }
 
-    @Test("immediate apply is only the 0 to 1 edge")
-    func applyImmediatelyOnlyOnZeroToOne() {
-        #expect(SfuSignalingUplinkYieldPolicy.shouldApplyImmediately(
-            previousCount: 0,
-            newCount: 1))
-        #expect(!SfuSignalingUplinkYieldPolicy.shouldApplyImmediately(
-            previousCount: 1,
-            newCount: 2))
-        #expect(!SfuSignalingUplinkYieldPolicy.shouldApplyImmediately(
-            previousCount: 1,
-            newCount: 0))
-        #expect(!SfuSignalingUplinkYieldPolicy.shouldApplyImmediately(
-            previousCount: 0,
-            newCount: 0))
-    }
-
-    @Test("yield targets match survival targets for the same config")
-    func yieldTargetsMatchSurvival() {
-        let cfg = RTCVideoQualityProfile.standard.adaptiveConfig
-        let survival = RTCAdaptiveVideoTargets.survivalTargets(cfg: cfg)
-        #expect(survival.maxBitrateBps == max(80_000, min(cfg.maxBitrateBps, RTCAdaptiveVideoTargets.survivalBitrateBps)))
-        #expect(survival.maxFramerate == min(cfg.lowFps, RTCAdaptiveVideoTargets.survivalFramerate))
-        #expect(survival.scaleResolutionDownBy == RTCAdaptiveVideoTargets.survivalScaleResolutionDownBy)
+    @Test("the limits change with the first one out and the last one through")
+    func limitsChangeAtTheEdges() {
+        #expect(SfuSignalingUplinkYieldPolicy.changesLimits(previousCount: 0, newCount: 1))
+        #expect(SfuSignalingUplinkYieldPolicy.changesLimits(previousCount: 1, newCount: 0))
+        #expect(!SfuSignalingUplinkYieldPolicy.changesLimits(previousCount: 1, newCount: 2))
+        #expect(!SfuSignalingUplinkYieldPolicy.changesLimits(previousCount: 2, newCount: 1))
+        #expect(!SfuSignalingUplinkYieldPolicy.changesLimits(previousCount: 0, newCount: 0))
     }
 
     @Test("offer answer and mediaReady sites note essential outbound")
