@@ -683,7 +683,9 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
                 values["packetsReceived"] = NSNumber(value: inbound.packetsReceived)
                 values["bytesReceived"] = NSNumber(value: inbound.bytesReceived)
                 values["packetsLost"] = NSNumber(value: inbound.packetsLost)
-                values["framesReceived"] = NSNumber(value: inbound.framesReceived)
+                // As in Google WebRTC, those the decoder gets. `inbound.framesReceived` also counts
+                // the ones that did not open, and those held back after a loss until a keyframe.
+                values["framesReceived"] = NSNumber(value: stream.framesDelivered)
                 values["framesDecoded"] = NSNumber(value: transceiver.receiver.framesDecoded)
                 entries.append(RTCStatistics(id: "in-\(stream.mid ?? "")", type: "inbound-rtp", values: values))
             }

@@ -1,5 +1,6 @@
 import CoreVideo
 import Foundation
+import NeedleTailLogger
 import SwiftRTC
 import Synchronization
 import Testing
@@ -174,6 +175,46 @@ struct SwiftRTCPeerConnectionTests {
             }
             #expect(first?.isKeyframe == true)
         }
+        await call.close()
+    }
+
+    /// After a lost picture SwiftRTC holds those that build on it back until a keyframe. Rebinding
+    /// a decoder that only waits makes the wait longer; one that gets pictures and shows none is stuck.
+    @Test("only a decoder that gets its pictures is taken for stuck", .timeLimit(.minutes(1)))
+    func heldBackPictures() async throws {
+        let call = try await FilmingClient(codecs: [.h264])
+        let session = try await call.session()
+        func flow() async throws -> RTCSession.InboundVideoFlowCheck { try #require(await session.evaluateInboundRemoteVideoFlow(connectionId: call.id)) }
+        func isRebound(_ flow: RTCSession.InboundVideoFlowCheck) -> Bool {
+            RTCSession.shouldAttemptInboundRemoteVideoRendererRecovery(inboundFlow: flow, callbackAgeMs: 4_000, hasAnyCallbacks: true)
+        }
+        // The SFU sends the camera its own pictures.
+        try await call.sendBack(20)
+        _ = try await flow()
+        try await call.sendBack(20)
+        #expect(try await flow().state == .advancingIngress)
+
+        // A picture that cannot be read, here an H.264 aggregate of nothing, is lost to the viewer.
+        try await call.send([0, 0, 0, 1, 0x78, 0])
+        try await call.sendBack(5, keyframes: false)
+        _ = try await flow()
+        try await call.sendBack(20, keyframes: false)
+        let waiting = try await flow()
+        #expect(waiting.state == .decodeStalled && waiting.deltaPacketsReceived > 0)
+        #expect(RTCSession.inboundFlowIndicatesKeyframeStarvation(waiting))
+        #expect(!isRebound(waiting))
+
+        // The keyframe comes, and then pictures that are read and make no sense.
+        await call.camera.requestKeyframe()
+        try await call.sendBack(20, fromKeyframe: true)
+        #expect(try await flow().state == .advancingIngress)
+        for _ in 0..<5 { try await call.send([0, 0, 0, 1, 0x41] + Array(repeating: 0xFF, count: 40)) }
+        _ = try await flow()
+        for _ in 0..<20 { try await call.send([0, 0, 0, 1, 0x41] + Array(repeating: 0xFF, count: 40)) }
+        let stuck = try await flow()
+        #expect(stuck.deltaFramesReceived > 0 && stuck.deltaFramesDecoded == 0)
+        #expect(isRebound(stuck))
+        await session.shutdown(with: nil)
         await call.close()
     }
 
@@ -399,6 +440,7 @@ private final class FilmingClient {
     private let events = Trickle()
     private let film: Task<Void, Never>
     private static let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private var last = Duration.zero
 
     init(codecs: [VideoCodecKind] = [.h264, .vp8], requiresFrameEncryption: Bool = false) async throws {
         var options = PeerConnection.Configuration()
@@ -431,6 +473,44 @@ private final class FilmingClient {
         let answer = try await client.answer(for: Self.none)
         try await client.setLocalDescription(answer)
         try await sfu.setRemoteDescription(.init(type: .answer, sdp: answer.sdp))
+    }
+
+    /// The name of the client's connection in `session`.
+    let id = "5b0e3a52-6c1d-4a58-9a3e-0d6a5f0c7e12"
+
+    /// A session that holds the client's connection.
+    func session() async throws -> RTCSession {
+        func participant(_ name: String) throws -> Call.Participant {
+            try Call.Participant(secretName: name, nickname: name, deviceId: "\(name)-device")
+        }
+        let session = await RTCSession(iceServers: [], username: "u", password: "p", delegate: nil)
+        let keys = try await KeyManager().generateSenderIdentity(connectionId: id, secretName: "alice")
+        let wrapper = RTCPeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[FilmingClient]"),
+                                                       continuation: AsyncStream<PeerConnectionNotifications?>.makeStream().continuation)
+        await session.connectionManager.addConnection(RTCConnection(
+            id: id, peerConnection: client, delegateWrapper: wrapper, sender: "alice", recipient: "bob",
+            localKeys: keys.localKeys, symmetricKey: keys.symmetricKey, sessionIdentity: keys.sessionIdentity,
+            call: try Call(sharedCommunicationId: id, sender: participant("alice"), recipients: [participant("bob")], supportsVideo: true)))
+        return session
+    }
+
+    /// The next `count` pictures of the camera, sent back to it, and the time to show them.
+    func sendBack(_ count: Int, keyframes: Bool = true, fromKeyframe: Bool = false) async throws {
+        var sent = 0
+        for await case .video(let picture) in camera.frames where picture.isKeyframe ? keyframes : !fromKeyframe || sent > 0 {
+            _ = try await camera.send(picture)
+            last = picture.timestamp
+            sent += 1
+            if sent == count { break }
+        }
+        try await Task.sleep(for: .milliseconds(300))
+    }
+
+    /// One picture of these bytes, a moment after the last.
+    func send(_ bytes: [UInt8]) async throws {
+        last += .milliseconds(1)
+        _ = try await camera.send(EncodedVideoFrame(codec: .h264, bytes: .init(bytes: bytes), timestamp: last, isKeyframe: false))
+        try await Task.sleep(for: .milliseconds(20))
     }
 
     func close() async {
