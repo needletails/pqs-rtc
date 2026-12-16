@@ -235,10 +235,8 @@ public struct VideoCallViewControllerRepresentable: UIViewControllerRepresentabl
         let vc = VideoCallViewController(session: session)
         if let actionBridge {
             actionBridge.viewController = vc
-            delegate = actionBridge
-        } else {
-            delegate = vc
         }
+        tellDelegate(actionBridge ?? vc)
         vc.videoCallDelegate = context.coordinator
         vc.remotePartyNameOverride = remotePartyNameOverride
         vc.remotePartyAvatarData = remotePartyAvatarData
@@ -267,10 +265,8 @@ public struct VideoCallViewControllerRepresentable: UIViewControllerRepresentabl
         context.coordinator.parent = self
         if let actionBridge {
             actionBridge.viewController = uiViewController
-            delegate = actionBridge
-        } else {
-            delegate = uiViewController
         }
+        tellDelegate(actionBridge ?? uiViewController)
         uiViewController.videoCallDelegate = context.coordinator
         uiViewController.remotePartyNameOverride = remotePartyNameOverride
         uiViewController.remotePartyAvatarData = remotePartyAvatarData
@@ -279,6 +275,14 @@ public struct VideoCallViewControllerRepresentable: UIViewControllerRepresentabl
             topClearance: conferenceRaisedHandBadgeTopClearance
         )
         uiViewController.refreshVoiceCallChromeIfNeeded()
+    }
+
+    /// Once the update is over: SwiftUI forbids changing state during one.
+    private func tellDelegate(_ actions: any CallActionDelegate) {
+        guard delegate !== actions else { return }
+        DispatchQueue.main.async {
+            if delegate !== actions { delegate = actions }
+        }
     }
 
     public func makeCoordinator() -> Coordinator {
@@ -537,10 +541,8 @@ public struct VideoCallViewControllerRepresentable: NSViewControllerRepresentabl
         let vc = VideoCallViewController(session: session)
         if let actionBridge {
             actionBridge.viewController = vc
-            delegate = actionBridge
-        } else {
-            delegate = vc
         }
+        tellDelegate(actionBridge ?? vc)
         vc.usesEmbeddedControls = true
         vc.videoCallDelegate = context.coordinator
         vc.remotePartyNameOverride = remotePartyNameOverride
@@ -568,10 +570,8 @@ public struct VideoCallViewControllerRepresentable: NSViewControllerRepresentabl
         context.coordinator.parent = self
         if let actionBridge {
             actionBridge.viewController = nsViewController
-            delegate = actionBridge
-        } else {
-            delegate = nsViewController
         }
+        tellDelegate(actionBridge ?? nsViewController)
         nsViewController.videoCallDelegate = context.coordinator
         nsViewController.remotePartyNameOverride = remotePartyNameOverride
         nsViewController.remotePartyAvatarData = remotePartyAvatarData
@@ -579,6 +579,14 @@ public struct VideoCallViewControllerRepresentable: NSViewControllerRepresentabl
             conferenceRaisedHands,
             topClearance: conferenceRaisedHandBadgeTopClearance
         )
+    }
+
+    /// Once the update is over: SwiftUI forbids changing state during one.
+    private func tellDelegate(_ actions: any CallActionDelegate) {
+        guard delegate !== actions else { return }
+        DispatchQueue.main.async {
+            if delegate !== actions { delegate = actions }
+        }
     }
 
     public func makeCoordinator() -> Coordinator {

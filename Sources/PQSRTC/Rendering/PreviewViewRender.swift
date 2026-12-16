@@ -27,7 +27,14 @@ actor PreviewViewRender: RendererDelegate {
     private let logger: NeedleTailLogger
     let metalProcessor = MetalProcessor()
     private let captureOutputWrapper = CaptureOutputWrapper()
-    nonisolated(unsafe) let layer: AVCaptureVideoPreviewLayer
+    /// The view's own layer: changed off the main thread, it makes UIKit lay the view out there,
+    /// which ends the app.
+    @MainActor private let layer: AVCaptureVideoPreviewLayer
+    /// The camera's session, which the layer owns: it ends when the view lets go of it.
+    private weak var session: AVCaptureSession?
+    /// What the layer was last told, so that pictures wait for the main thread only when it
+    /// changes. Nil for a new camera, which starts out shown.
+    private var previewIsShown: Bool?
     private let ciContext: CIContext
     var streamTask: Task<Void, Error>?
     
@@ -60,25 +67,21 @@ actor PreviewViewRender: RendererDelegate {
         self.delegate = view
     }
     
+    @MainActor
     init(
         layer: AVCaptureVideoPreviewLayer,
         ciContext: CIContext,
         bounds: CGRect,
         logger: NeedleTailLogger = NeedleTailLogger("[PreviewViewRender]")
-    ) async {
-        // `PreviewCaptureView` sets `.resizeAspect` on macOS for a FaceTime-like PiP; keep that.
-        // `.resizeAspectFill` here was overriding it and made the local preview look zoomed / oversized.
-#if os(macOS)
-        layer.videoGravity = .resizeAspect
-#else
-        layer.videoGravity = .resizeAspectFill
-#endif
-        
+    ) {
         self.layer = layer
         self.ciContext = ciContext
         self.bounds = bounds
         self.logger = logger
-        if streamTask?.isCancelled == false { streamTask?.cancel() }
+    }
+    
+    /// Turns the camera on.
+    func start() async {
         await startStreamTask()
     }
     
@@ -100,7 +103,7 @@ actor PreviewViewRender: RendererDelegate {
             }
             
             await setSessionLayer()
-            if let session = layer.session {
+            if let session {
                 applyPreferredCaptureSessionPreset(to: session)
             }
         streamTask = Task(priority: .high) { [weak self] in
@@ -127,7 +130,7 @@ actor PreviewViewRender: RendererDelegate {
     
     private func setSessionLayer() async {
         // If there's an existing session, stop and clean it up first
-        if let existingSession = layer.session, existingSession.isRunning {
+        if let existingSession = session, existingSession.isRunning {
             existingSession.stopRunning()
             existingSession.beginConfiguration()
             for input in existingSession.inputs {
@@ -141,7 +144,10 @@ actor PreviewViewRender: RendererDelegate {
         }
         
         // Create a fresh session
-        layer.session = AVCaptureSession()
+        let session = AVCaptureSession()
+        await MainActor.run { layer.session = session }
+        self.session = session
+        previewIsShown = nil
         logger.log(level: .debug, message: "Created new AVCaptureSession")
     }
     
@@ -178,7 +184,10 @@ actor PreviewViewRender: RendererDelegate {
         }
         
         for await packet in stream {
-            layer.connection?.isEnabled = shouldRender
+            if previewIsShown != shouldRender {
+                previewIsShown = shouldRender
+                await showPreview(shouldRender)
+            }
             if shouldRender {
                 // Drop only this frame on error (e.g. a Metal preview conversion): the same loop
                 // injects every camera frame into WebRTC, so it must keep running.
@@ -187,15 +196,20 @@ actor PreviewViewRender: RendererDelegate {
         }
     }
     
+    @MainActor
+    private func showPreview(_ isShown: Bool) {
+        layer.connection?.isEnabled = isShown
+    }
+    
     private func startCaptureSession() async throws {
-        guard let session = layer.session else { return }
+        guard let session else { return }
         guard !session.isRunning else { return }
         session.startRunning()
         self.logger.log(level: .debug, message: "Started the Capture Session")
     }
     
     func stopCaptureSession() async {
-        guard let session = layer.session else {
+        guard let session else {
             logger.log(level: .debug, message: "Capture session already nil; skipping stop")
             await shutdown()
             return
@@ -231,7 +245,7 @@ actor PreviewViewRender: RendererDelegate {
         captureOutputWrapper.captureOutput = nil
         rtcVideoRenderWrapper.frameOutput = nil
 
-        if let session = layer.session {
+        if let session {
             if session.isRunning {
                 session.stopRunning()
             }
@@ -262,7 +276,7 @@ actor PreviewViewRender: RendererDelegate {
     
     
     private func createCaptureSession() async throws {
-        guard let session = layer.session else { return }
+        guard let session else { return }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         
@@ -343,7 +357,7 @@ actor PreviewViewRender: RendererDelegate {
 
     /// Hot-swaps the active video input to match ``PQSRTCCallUIPreferences/preferredVideoCaptureDeviceUIDKey`` (no-op if the session is not running yet).
     func applyPreferredVideoCaptureDeviceFromUserDefaults() async {
-        guard let session = layer.session, session.isRunning else { return }
+        guard let session, session.isRunning else { return }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         for input in session.inputs {
@@ -382,11 +396,12 @@ actor PreviewViewRender: RendererDelegate {
 #endif
             }
         }
+        previewIsShown = nil
         await applyLocalVideoMirroringFromUserDefaults()
     }
 
     /// macOS (`AVCaptureConnection_Tundra`) throws if `isVideoMirrored` is set while `automaticallyAdjustsVideoMirroring` is true.
-    private func applyManualVideoMirroring(_ mirrored: Bool, to connection: AVCaptureConnection) {
+    nonisolated private func applyManualVideoMirroring(_ mirrored: Bool, to connection: AVCaptureConnection) {
         guard connection.isVideoMirroringSupported else { return }
         connection.automaticallyAdjustsVideoMirroring = false
         connection.isVideoMirrored = mirrored
@@ -395,11 +410,13 @@ actor PreviewViewRender: RendererDelegate {
     /// Shows the user their own camera as a mirror would, if they want that and it is not the one
     /// on the back. What is sent stays as the camera sees it: mirrored, others read text backwards.
     func applyLocalVideoMirroringFromUserDefaults() async {
-        let camera = layer.session?.inputs.lazy.compactMap { ($0 as? AVCaptureDeviceInput)?.device }.first
+        let camera = session?.inputs.lazy.compactMap { ($0 as? AVCaptureDeviceInput)?.device }.first
         let mirrored = PQSRTCCallUIPreferences.resolvedLocalVideoMirroredEnabled() && camera?.position != .back
-        if let connection = layer.connection { applyManualVideoMirroring(mirrored, to: connection) }
         let view = delegate
-        await MainActor.run { view?.mirrorsPicture = mirrored }
+        await MainActor.run {
+            if let connection = layer.connection { applyManualVideoMirroring(mirrored, to: connection) }
+            view?.mirrorsPicture = mirrored
+        }
     }
 
 #if os(iOS)
@@ -749,7 +766,7 @@ actor PreviewViewRender: RendererDelegate {
             }
 #endif
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(packet.sampleBuffer) else { return }
-            guard let session = self.layer.session else { return }
+            guard let session else { return }
 
             var capturePixelBuffer = pixelBuffer
             if PQSRTCCallUIPreferences.resolvedVideoAppearanceSofteningEnabled() {

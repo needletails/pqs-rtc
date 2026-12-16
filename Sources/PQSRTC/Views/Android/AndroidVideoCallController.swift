@@ -28,7 +28,7 @@ import NeedleTailLogger
 public actor AndroidVideoCallController: CallActionDelegate {
     public weak var videoCallDelegate: VideoCallDelegate?
 
-    private unowned let session: RTCSession
+    private let session: RTCSession
     private var currentCall: Call?
     private var currentCallState: CallStateMachine.State = .waiting
     private var _currentCallState: CallStateMachine.State {

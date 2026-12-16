@@ -51,7 +51,7 @@ public final class VideoCallViewController: UICollectionViewController {
     private let logger = NeedleTailLogger("[VideoCallViewController]")
     private let controllerView = ControllerView()
     private let videoViews = VideoViews()
-    private unowned let session: RTCSession
+    private let session: RTCSession
     /// If `true`, the host app provides its own controls overlay via ``setControlsView(_:)``.
     public var usesEmbeddedControls = false
     /// For SwiftUI call chrome: re-sync toggle state after ``muteVideo()`` / ``muteAudio()`` (avoids optimistic UI drift).
@@ -272,20 +272,20 @@ public final class VideoCallViewController: UICollectionViewController {
             }
         }
         
-        stateStreamTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            
+        stateStreamTask = Task { @MainActor [weak self, session] in
             // The host app may present this controller before `RTCSession.createStateStream(with:)`
             // has run (common on inbound CallKit answer flows). Wait until the stream exists rather
-            // than failing fast and leaving the UI in a "no video" state.
+            // than failing fast and leaving the UI in a "no video" state. The wait does not hold
+            // the controller, which may go before there is a call.
             var stateStream: AsyncStream<CallStateMachine.State>?
-            while !Task.isCancelled {
-                if let s = await self.session.callState._currentCallStream.last {
+            while !Task.isCancelled, self != nil {
+                if let s = await session.callState._currentCallStream.last {
                     stateStream = s
                     break
                 }
                 try? await Task.sleep(nanoseconds: 25_000_000) // 25ms
             }
+            guard let self else { return }
             guard let stateStream else {
                 logger.log(level: .error, message: "No call state stream available; cannot observe call state")
                 return
@@ -557,6 +557,8 @@ public final class VideoCallViewController: UICollectionViewController {
                         participantId: event.participantId
                     )
                 }
+                guard self.isRunning else { continue }
+                _ = await self.preparePictureInPictureIfNeeded()
             }
         }
     }
@@ -3250,17 +3252,35 @@ public final class VideoCallViewController: UICollectionViewController {
         }
         guard let sourceModel = primaryRemoteCameraModelForPiP() else {
             logger.log(level: .debug, message: "preparePiP: remote camera view not ready yet")
+            // With nobody to show there is none, but an open window waits for who comes next.
+            if pipController?.isPictureInPictureActive != true {
+                await dismantlePiPRenderingAndAuxiliaryTrack()
+                pipController = nil
+            }
             return nil
         }
         let pipBinding = pipTrackBinding(for: sourceModel, fallbackConnectionId: rawConnection)
 
         let layoutSize = pictureInPictureLayoutSize()
+        let showsSamePerson = pipAuxiliaryConnectionId == pipBinding.connectionId
+            && pipAuxiliaryParticipantId == pipBinding.participantId
         if let existing = pipController,
            let pipRenderer = pipSampleRenderer,
            pipSampleView != nil,
            pipVideoCallViewController != nil,
-           pipAuxiliaryConnectionId == pipBinding.connectionId,
-           pipAuxiliaryParticipantId == pipBinding.participantId {
+           showsSamePerson || existing.isPictureInPictureActive {
+            // No new window can open from the background, so an open one goes over to who is there
+            // now. The same person may be back with a new track.
+            if let participantId = pipBinding.participantId {
+                let wrapper = pipRenderer.rtcVideoRenderWrapper
+                if !showsSamePerson, let previous = pipAuxiliaryParticipantId {
+                    await session.removeAuxiliaryRemoteVideoRenderer(wrapper, connectionId: pipBinding.connectionId, participantId: previous)
+                }
+                await session.addAuxiliaryRemoteVideoRenderer(wrapper, connectionId: pipBinding.connectionId, participantId: participantId)
+                pipAuxiliaryConnectionId = pipBinding.connectionId
+                pipAuxiliaryParticipantId = participantId
+                pipDelegate = sourceModel.videoView.renderer as? SampleBufferViewRenderer
+            }
             pipVideoCallViewController?.preferredContentSize = layoutSize
             await pipRenderer.applyHostViewBounds(CGRect(origin: .zero, size: layoutSize))
             return existing

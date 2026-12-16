@@ -41,7 +41,7 @@ private final class LocalPreviewGestureHostView: NSView {
 /// wrappers and receives user actions via ``VideoCallDelegate`` / ``CallActionDelegate``.
 public final class VideoCallViewController: NSViewController {
     
-    private unowned let session: RTCSession
+    private let session: RTCSession
     let sections = CollectionViewSections()
     var dataSource: NSCollectionViewDiffableDataSource<ConferenceCallSections, VideoViewModel>?
     private let videoViews = VideoViews()
@@ -211,26 +211,26 @@ public final class VideoCallViewController: NSViewController {
             Task { await self.applyPreferredVideoCaptureDeviceFromUserDefaults() }
         }
         
-        stateStreamTask = Task { @MainActor [weak self] in
-            guard let self else { return }
+        stateStreamTask = Task { @MainActor [weak self, session] in
             // Compact 450×100 is only for a standalone voice window. Embedded SwiftUI
             // chrome (Nudge's VoIP scene) already has its own minimum and must not
             // inherit that strip size.
-            if !self.usesEmbeddedControls {
+            if let self, !self.usesEmbeddedControls {
                 await self.videoCallDelegate?.passSize(.init(width: 450, height: 100))
             }
             
             // The host app may present this controller before `RTCSession.createStateStream(with:)`
-            // has run. Wait until the stream exists rather than silently returning.
+            // has run. Wait until the stream exists rather than silently returning. The wait does
+            // not hold the controller, which may go before there is a call.
             var stateStream: AsyncStream<CallStateMachine.State>?
-            while !Task.isCancelled {
+            while !Task.isCancelled, self != nil {
                 if let s = await session.callState._currentCallStream.last {
                     stateStream = s
                     break
                 }
                 try? await Task.sleep(nanoseconds: 25_000_000) // 25ms
             }
-            guard let stateStream else { return }
+            guard let self, let stateStream else { return }
 
             // If we subscribed late, the state machine may already be `.connected`.
             // AsyncStream doesn't replay, so bootstrap UI from the current state.

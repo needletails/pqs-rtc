@@ -496,10 +496,11 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
             let view = PreviewCaptureView()
             let layer = view.layer as! AVCaptureVideoPreviewLayer
             captureView = view
-            let renderer = await PreviewViewRender(
+            let renderer = PreviewViewRender(
                 layer: layer,
                 ciContext: ciContext,
                 bounds: bounds)
+            await renderer.start()
             
             await renderer.setDelegate(self)
             self.renderer = renderer
