@@ -52,7 +52,7 @@ extension RTCSession {
         preserveVideoDirectionsForMids: Set<String> = [],
         forceReceiveOnlyVideoMids: Set<String> = []
     ) async -> String {
-        var sdp = sdp
+        let sdp = sdp
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         let preservedAudioDirectionMids = preserveAudioDirectionsForMids
