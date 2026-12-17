@@ -12,20 +12,33 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-26
-    timeout-minutes: 35
+    # Package.swift needs Swift 6.4, which ships only with Xcode 27.
+    runs-on: xcode-27
+    timeout-minutes: 75
     env:
-      required_macos_major: '26'
-      required_xcode_major: '26'
+      required_macos_major: '27'
+      required_xcode_major: '27'
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Allow fetching the private swift-rtc package
+        shell: bash
+        env:
+          SWIFT_RTC_TOKEN: ${{ secrets.SWIFT_RTC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SWIFT_RTC_TOKEN:-}" ]]; then
+            echo "The SWIFT_RTC_TOKEN secret is required to fetch the private swift-rtc package." >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SWIFT_RTC_TOKEN}@github.com/needletails/swift-rtc".insteadOf https://github.com/needletails/swift-rtc
+
       - name: Xcode version
         run: xcodebuild -version
 
-      - name: Require macOS 26
+      - name: Require macOS 27
         shell: bash
         run: |
           set -euo pipefail
@@ -38,7 +51,7 @@ jobs:
             exit 1
           fi
 
-      - name: Require Xcode 26
+      - name: Require Xcode 27
         shell: bash
         run: |
           set -euo pipefail
@@ -62,13 +75,8 @@ jobs:
           brew install skiptools/skip/skip
           skip version
 
-      - name: Cache Swift build artifacts
-        uses: actions/cache@v4
-        with:
-          path: .build
-          key: ${{ runner.os }}-swift-testable-${{ hashFiles('Package.swift') }}
-          restore-keys: |
-            ${{ runner.os }}-swift-testable-
+      # Do not cache .build: this repository is public, a pull request from a fork can
+      # read its caches, and .build holds the source of the private swift-rtc.
 
       # `swift test` compiles the library with -enable-testing (@testable).
       # Do not `swift build --build-tests` then `--skip-build`: that library
@@ -77,21 +85,39 @@ jobs:
       # Swift 6.4 defaults to swiftbuild, which errors on Skip diamond
       # static products. Native still links that graph (deprecated, required).
       - name: Test (native Swift)
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: swift test --build-system native --configuration release --filter PQSRTCCompiledSwiftTests --skip XCSkipTests --no-parallel --experimental-maximum-parallelization-width 1
+
+      - name: Install Swiftly 1.2.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          SWIFTLY_PKG="$RUNNER_TEMP/swiftly-1.2.0.pkg"
+          curl -fsSL https://download.swift.org/swiftly/darwin/swiftly-1.2.0.pkg -o "$SWIFTLY_PKG"
+          echo "a1b48692b00ea6902957423473c87bee7c7f3e18c015a4a09317102f6820b987  $SWIFTLY_PKG" | shasum -a 256 --check
+          installer -pkg "$SWIFTLY_PKG" -target CurrentUserHomeDirectory
+          "$HOME/.swiftly/bin/swiftly" init --assume-yes --no-modify-profile --skip-install
+          echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
 
       - name: Install Swift Android SDK
         shell: bash
         run: |
           set -euo pipefail
-          # Host OSS toolchain on macos-26 is 6.3.3; 6.3-RELEASE modules
-          # cannot be imported by that compiler.
-          printf 'y\n' | skip android sdk install --version 6.3.3 --swift-version 6.3.3
+          # skip android sdk install downloads the host toolchain with `swiftly install`.
+          # The older swiftly that `brew install skip` brings cannot find Swift 6.4, so it
+          # must not win PATH.
+          export PATH="$HOME/.swiftly/bin:$PATH"
+          hash -r
+          SWIFTLY_VERSION=$(swiftly --version)
+          echo "Using $(command -v swiftly) ($SWIFTLY_VERSION)"
+          [[ "$SWIFTLY_VERSION" == "1.2.0" ]]
+          printf 'y\n' | skip android sdk install --version 6.4.3 --swift-version 6.4.3
 
+      # Native for the same reason as the tests above.
       - name: Build Android
-        timeout-minutes: 8
-        run: skip android build --swift-version 6.3.3
+        timeout-minutes: 20
+        run: skip android build --swift-version 6.4.3 --build-system native
 
       - name: Build Android test targets
-        timeout-minutes: 8
-        run: skip android build --swift-version 6.3.3 --build-tests
+        timeout-minutes: 20
+        run: skip android build --swift-version 6.4.3 --build-tests --build-system native
