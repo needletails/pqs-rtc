@@ -5,18 +5,17 @@ import Testing
 /// this checkout layout, CI included, fails at dependency resolution.
 @Suite
 struct PackageManifestDependencyTests {
-    @Test("the manifest names no local path dependencies but SwiftRTC")
+    @Test("the manifest names no local path dependencies")
     func manifestHasNoPathDependencies() throws {
         let manifest = try source("Package.swift")
         let active = manifest
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
-        // SwiftRTC has no remote yet: it is the one sibling folder, until its repository is up.
-        let paths = active.components(separatedBy: "\n").filter { $0.contains(".package(path:") }
-        #expect(paths.map { $0.trimmingCharacters(in: .whitespaces) } == [#".package(path: "../swift-rtc"),"#])
+        #expect(!active.contains(".package(path:"))
         #expect(!active.contains("needletail-media-kit"))
         #expect(active.contains("https://github.com/needletails/double-ratchet-kit.git"))
+        #expect(active.contains("https://github.com/needletails/swift-rtc.git"))
     }
 
     private func source(_ relativePath: String) throws -> String {
