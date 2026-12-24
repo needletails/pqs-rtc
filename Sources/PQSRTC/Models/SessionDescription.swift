@@ -38,20 +38,10 @@ enum SessionDescriptionError: Error, Sendable {
     }
 }
 
-/// A Swift wrapper over `EngineSessionDescription` for easy encoding and decoding.
+/// A session description as it is sent between devices.
 ///
 /// This struct provides a safe, thread-safe interface for working with WebRTC session descriptions
 /// in production environments. It includes validation and error handling for robust operation.
-///
-/// ## Usage
-/// ```swift
-/// // Create from EngineSessionDescription
-/// let rtcDescription = EngineSessionDescription(type: .offer, sdp: "v=0\r\no=...")
-/// let description = SessionDescription(from: rtcDescription)
-///
-/// // Convert back to EngineSessionDescription
-/// let rtcDescription = description.rtcSessionDescription
-/// ```
 ///
 /// ## Thread Safety
 /// This struct is marked as `Sendable` to ensure thread safety when used in concurrent contexts.
@@ -134,16 +124,10 @@ public struct SessionDescription: Codable, Sendable {
     }
 }
 
-/// A Swift enum wrapper over `EngineSdpType` for easy encoding and decoding.
+/// The type of a ``SessionDescription``, as it is sent between devices.
 ///
 /// This enum provides a safe, thread-safe interface for working with WebRTC SDP types
 /// in production environments. It includes validation and error handling for robust operation.
-///
-/// ## Usage
-/// ```swift
-/// let sdpType: SdpType = .offer
-/// let rtcType = sdpType.rtcSdpType
-/// ```
 ///
 /// ## Thread Safety
 /// This enum is marked as `Sendable` to ensure thread safety when used in concurrent contexts.

@@ -12,8 +12,8 @@ and <doc:GroupSfuFrameE2EE> before this article.
 PQSRTC group/conference video follows these invariants:
 
 1. **One SFU PeerConnection, many remote tracks.** Each publisher appears as an inbound
-   `RTCRtpReceiver` / remote video track. The SDK maps tracks to stable `participantId` values
-   in ``RTCConnection/remoteVideoTracksByParticipantId``.
+   receiver / remote video track. The SDK maps tracks to stable `participantId` values
+   in `RTCConnection.remoteVideoTracksByParticipantId`.
 
 2. **Server-driven renegotiation only.** Group/conference SFU offers are explicit. Client code
    must not turn generic `negotiationNeeded` callbacks into extra offers (see
@@ -551,7 +551,7 @@ To be a **well-designed client** of PQSRTC group/conference video:
 
 - [ ] Use ``VideoCallViewController`` patterns (or equivalent) with one renderer per participant.
 - [ ] On ``RemoteParticipantTrackEvent`` / group events, call ``renderRemoteVideoForParticipant``.
-- [ ] Do not cache ``RTCVideoTrack`` references across SFU renegotiation; always render through
+- [ ] Do not cache remote track references across SFU renegotiation; always render through
       ``RTCSession`` so map rebind can swap wrappers.
 - [ ] Start inbound flow sampling via session APIs when the call connects (view controller does this
       when polling overlays).

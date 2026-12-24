@@ -198,7 +198,7 @@ extension RTCSession {
 
     /// Adds a screen share track to the peer connection as a second video sender.
     ///
-    /// Creates a platform-specific capture source, feeds frames into a new `EngineVideoTrack`,
+    /// Creates a platform-specific capture source, feeds frames into a new video track,
     /// and adds it to the peer connection with a `"screen_"` prefixed stream ID so remote
     /// participants and the SFU can distinguish it from the camera track.
     public func addScreenTrackToStream(

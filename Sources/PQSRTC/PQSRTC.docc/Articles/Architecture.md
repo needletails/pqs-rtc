@@ -37,6 +37,12 @@ Personal conference rooms (`#conf-<stem>-u<owner-tag>`) keep host rights on the 
 - **``RTCGroupCall``** — per-room facade (roster, events). Created by ``RTCSession/groupCallNegotiation(call:sfuRecipientId:)``. Do not treat `join()` as “media is up”; media starts after SFU registration + ``beginGroupCallMediaAfterSfuRegistrationIfNeeded(sfuRecipientId:)``.
 - **``CallTransport``** — host signaling.
 
+## Names
+
+- Apps see plain names, such as ``NetworkQuality`` and ``CallTransport``. `RTC` stays on the session layer: ``RTCSession``, ``RTCGroupCall``, ``RTCSessionError`` and the internal `RTCConnection` types.
+- The layer over SwiftRTC is internal, and its types start with `Engine`, such as `EnginePeerConnection`.
+- Types sent between devices never change their name, property names or case names: ``Call``, ``Call/Participant``, ``RTCGroupCall/Participant``, ``SessionDescription``, ``IceCandidate``, ``RatchetMessagePacket``, ``ScreenSharePreemptCommand`` and ``CallStateMachine/EndState``. The bytes hold these names, and a phone with another version refuses a name it does not know. `SentBytesTests` checks them against bytes written by 1.2.0.
+
 ## ICE and media
 
 Default ICE strategy is ``IceTransportPolicy/allThenRelay(timeoutMilliseconds:)`` (4 seconds). TURN username/password are session constructor arguments.

@@ -137,7 +137,7 @@ public actor RTCGroupCall: RTCSessionMediaEvents {
 
     /// Joins the group call facade (roster / event stream state).
     ///
-    /// The SFU ``EnginePeerConnection`` and initial offer are created only after the server
+    /// The SFU peer connection and initial offer are created only after the server
     /// acknowledges registration (see ``RTCSession/beginGroupCallMediaAfterSfuRegistrationIfNeeded(sfuRecipientId:updatedCall:)``),
     /// once `pcKeyManager` has the SFU signaling identity.
     public func join() async throws {

@@ -1,6 +1,6 @@
 # Group Calls (SFU)
 
-PQSRTC supports **SFU-style group calls**: one `RTCPeerConnection` to the SFU, multiple inbound tracks under Unified Plan, and optional frame-level E2EE.
+PQSRTC supports **SFU-style group calls**: one peer connection to the SFU, multiple inbound tracks under Unified Plan, and optional frame-level E2EE.
 
 The SDK is transport-agnostic. Your app provides ``CallTransport``. NeedleTails production SFU is SwiftSFU — see <doc:Connecting-to-Servers>.
 

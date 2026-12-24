@@ -24,7 +24,7 @@ See `RTCSession+SDPHelpers.modifySDP` for the in-code rationale comment.
 
 Several independent issues stacked into “**no remote video**” with encryption on:
 
-1. **Room id vs peer `secretName`** — Group/SFU ``RTCConnection`` objects often use the **room** (`sharedCommunicationId` / `#<uuid>`) as the signaling **routing** `recipient`. Per-participant frame keys, however, must be provisioned under the participant that owns the media: `localParticipantId` for outbound frames, and the remote peer's `secretName` for inbound frames. If the room/shared slot was used for a per-participant 1:1 SFU call, FrameCryptors looked up keys under `echo`/`nudge` or UUID **msid** labels and got **missingKey** forever.
+1. **Room id vs peer `secretName`** — Group/SFU `RTCConnection` objects often use the **room** (`sharedCommunicationId` / `#<uuid>`) as the signaling **routing** `recipient`. Per-participant frame keys, however, must be provisioned under the participant that owns the media: `localParticipantId` for outbound frames, and the remote peer's `secretName` for inbound frames. If the room/shared slot was used for a per-participant 1:1 SFU call, FrameCryptors looked up keys under `echo`/`nudge` or UUID **msid** labels and got **missingKey** forever.
 
 2. **Stale `call_cipher` identity props** — A merged `Call` can still contain the remote peer's
 `frameIdentityProps`. Outbound `call_cipher` must refresh the payload with this device's local
@@ -55,7 +55,7 @@ PQSRTC uses the internal `isTrueOneToOneSfuRoom(call:)` helper on ``RTCSession``
 - **True 1:1 SFU:** ephemeral UUID communication id, wire id aligned with Nudge’s relay shape, at most **one distinct** recipient `secretName` (duplicate device rows for the same peer still count as 1:1).
 - **Not** 1:1: multiple distinct recipient names, or `conf-…` shared communication ids, etc.
 
-**Keys:** ``RTCSession/setMessageKey`` provisions the local sender key under `connection.localParticipantId` in per-participant mode. It does not mirror that key into the room id or remote peer slot. ``RTCSession/setReceivingMessageKey`` provisions the receive key under the resolved remote track owner.
+**Keys:** `RTCSession.setMessageKey` provisions the local sender key under `connection.localParticipantId` in per-participant mode. It does not mirror that key into the room id or remote peer slot. `RTCSession.setReceivingMessageKey` provisions the receive key under the resolved remote track owner.
 
 ### B. Resolve the **track owner** for keys: `remoteTrackOwnerParticipantId`
 

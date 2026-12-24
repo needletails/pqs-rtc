@@ -65,7 +65,6 @@ derive group media keys from pairwise `call_cipher`.
 - ``RTCSession/CryptorConfiguration``
 - ``RTCGroupCall``
 - ``CallTransport``
-- ``RTCSessionMediaEvents``
 - ``DataChannelLink``
 
 ### Models

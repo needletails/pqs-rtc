@@ -1,7 +1,7 @@
 # SFU signaling overview (PQSRTC)
 
 PQSRTC treats the SFU as a **control plane** (signaling and roster) and a **WebRTC media plane**
-(single `RTCPeerConnection` per app for SFU mode in typical integrations). End-to-end protection
+(single peer connection per app for SFU mode in typical integrations). End-to-end protection
 of signaling uses the same **Double Ratchet** stack as your messaging session; plaintext SDP and
 metadata are only handled **after** decrypt inside the session. Group media frame keys are
 distributed by the host app as per-sender keys and injected with

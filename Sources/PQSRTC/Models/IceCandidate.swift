@@ -43,20 +43,10 @@ enum IceCandidateError: Error, Sendable {
     }
 }
 
-/// A Swift wrapper over `EngineIceCandidate` for easy encoding and decoding.
+/// An ICE candidate as it is sent between devices.
 ///
 /// This struct provides a safe, thread-safe interface for working with WebRTC ICE candidates
 /// in production environments. It includes validation and error handling for robust operation.
-///
-/// ## Usage
-/// ```swift
-/// // Create from EngineIceCandidate
-/// let rtcCandidate = EngineIceCandidate(sdp: "candidate:...", sdpMLineIndex: 0, sdpMid: "0")
-/// let candidate = IceCandidate(from: rtcCandidate, id: 1)
-///
-/// // Convert back to EngineIceCandidate
-/// let rtcCandidate = candidate.rtcIceCandidate
-/// ```
 ///
 /// ## Thread Safety
 /// This struct is marked as `Sendable` to ensure thread safety when used in concurrent contexts.

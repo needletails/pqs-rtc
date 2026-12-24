@@ -1309,7 +1309,7 @@ extension RTCSession {
 #if os(Android)
     /// Removes one departed participant's receiver media from a live Android group call.
     ///
-    /// Android does not keep Apple `EngineFrameCryptor` bindings, but it still needs the same
+    /// Android does not keep Apple frame cryptor bindings, but it still needs the same
     /// participant-scoped cleanup so UI tiles disappear and a rejoin waits for a fresh frame key.
     public func removeRemoteParticipantFromGroupCall(
         connectionId: String,
