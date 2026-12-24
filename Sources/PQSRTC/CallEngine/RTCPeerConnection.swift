@@ -28,7 +28,6 @@ protocol RTCPeerConnectionDelegate: AnyObject, Sendable {
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream])
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream)
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel)
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver)
     /// The device changed network: the next offer moves the call there.
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection)
@@ -602,7 +601,8 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
             delegate?.peerConnection(self, didChange: ice)
             delegate?.peerConnection(self, didChangeStandardizedIceConnectionState: ice)
         case .dataChannel(let channel):
-            delegate?.peerConnection(self, didOpen: RTCDataChannel(label: channel.label, engine: channel))
+            // A call uses none, and one that nobody reads would hold up the others.
+            Task { await channel.close() }
         }
     }
 
@@ -732,66 +732,4 @@ struct RTCStatistics: @unchecked Sendable {
 
 struct RTCStatisticsReport: Sendable {
     let statistics: [String: RTCStatistics]
-}
-
-// MARK: - Data channels
-
-protocol RTCDataChannelDelegate: AnyObject, Sendable {
-    func dataChannelDidChangeState(_ dataChannel: RTCDataChannel)
-    func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer)
-}
-
-struct RTCDataBuffer: Sendable {
-    let data: Data
-    let isBinary: Bool
-
-    init(data: Data, isBinary: Bool) {
-        self.data = data
-        self.isBinary = isBinary
-    }
-}
-
-/// A channel the peer opened. `RTCSession` opens none itself.
-final class RTCDataChannel: NSObject, @unchecked Sendable {
-    private struct State {
-        weak var delegate: (any RTCDataChannelDelegate)?
-        var readyState = RTCDataChannelState.connecting
-        var reader: Task<Void, Never>?
-    }
-
-    let label: String
-    private let state = Mutex(State())
-
-    /// `engine` is nil only in tests, which call the delegate themselves.
-    init(label: String, engine: DataChannel? = nil) {
-        self.label = label
-        super.init()
-        guard let engine else { return }
-        let reader = Task { [weak self] in
-            for await event in engine.events {
-                guard let self else { return }
-                switch event {
-                case .opened: self.become(.open)
-                case .message(.text(let text)): self.delegate?.dataChannel(self, didReceiveMessageWith: .init(data: Data(text.utf8), isBinary: false))
-                case .message(.binary(let bytes)): self.delegate?.dataChannel(self, didReceiveMessageWith: .init(data: Data(bytes.readableBytesView), isBinary: true))
-                case .closed: self.become(.closed)
-                }
-            }
-        }
-        state.withLock { $0.reader = reader }
-    }
-
-    deinit { state.withLock { $0.reader?.cancel() } }
-
-    var readyState: RTCDataChannelState { state.withLock { $0.readyState } }
-
-    var delegate: (any RTCDataChannelDelegate)? {
-        get { state.withLock { $0.delegate } }
-        set { state.withLock { $0.delegate = newValue } }
-    }
-
-    private func become(_ new: RTCDataChannelState) {
-        state.withLock { $0.readyState = new }
-        delegate?.dataChannelDidChangeState(self)
-    }
 }

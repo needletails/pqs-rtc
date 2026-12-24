@@ -113,7 +113,7 @@ struct HeldCallIceStateTests {
         let (session, _, connectionId) = try await makeHeldCall(gracePeriodMs: 60_000)
 
         await deliver(
-            .standardizedIceConnectionState(connectionId, SPTIceConnectionState(state: .disconnected)),
+            .standardizedIceConnectionState(connectionId, .disconnected),
             to: session,
             connectionId: connectionId
         )
@@ -155,7 +155,7 @@ struct HeldCallIceStateTests {
         let (session, _, connectionId) = try await makeHeldCall(gracePeriodMs: 60_000)
 
         await deliver(
-            .iceConnectionStateDidChange(connectionId, SPTIceConnectionState(state: .connected)),
+            .iceConnectionStateDidChange(connectionId, .connected),
             to: session,
             connectionId: connectionId
         )

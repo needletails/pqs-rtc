@@ -689,7 +689,7 @@ extension RTCSession {
 #if !os(Android)
         let remoteOfferPending = connection.peerConnection.signalingState == .haveRemoteOffer
 #else
-        let remoteOfferPending = signalingStateByConnectionId[connection.id.normalizedConnectionId]?.state == .haveRemoteOffer
+        let remoteOfferPending = signalingStateByConnectionId[connection.id.normalizedConnectionId] == .haveRemoteOffer
 #endif
         if Self.shouldCoalesceScreenShareRenegotiation(
             awaitingAnswer: screenShareRenegotiationAwaitingAnswerConnectionIds.contains(normalizedId),

@@ -21,7 +21,7 @@ import Foundation
 ///
 /// These notifications are primarily intended for:
 /// - Debugging and analytics (ICE/signaling transitions, negotiation triggers)
-/// - UI coordination in the sample/host app (stream add/remove, data channel activity)
+/// - UI coordination in the sample/host app (stream add/remove)
 /// - SFU-style calls, where Unified Plan receiver events must be surfaced with stream/track identifiers
 ///
 /// Most applications will observe these via the session’s notification stream and then
@@ -32,14 +32,14 @@ enum PeerConnectionNotifications: Sendable {
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new ICE gathering state.
-    case iceGatheringDidChange(String, SPTIceGatheringState)
+    case iceGatheringDidChange(String, RTCIceGatheringState)
 
     /// SDP signaling state changed for a given connection.
     ///
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new signaling state.
-    case signalingStateDidChange(String, SPTSignalingState)
+    case signalingStateDidChange(String, RTCSignalingState)
 
     /// A media stream was added.
     ///
@@ -69,7 +69,7 @@ enum PeerConnectionNotifications: Sendable {
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new ICE connection state.
-    case iceConnectionStateDidChange(String, SPTIceConnectionState)
+    case iceConnectionStateDidChange(String, RTCIceConnectionState)
 
     /// An ICE candidate was generated.
     ///
@@ -88,7 +88,7 @@ enum PeerConnectionNotifications: Sendable {
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new standardized ICE connection state.
-    case standardizedIceConnectionState(String, SPTIceConnectionState)
+    case standardizedIceConnectionState(String, RTCIceConnectionState)
 
     /// ICE candidates were removed.
     ///
@@ -103,21 +103,6 @@ enum PeerConnectionNotifications: Sendable {
     ///   - connectionId: The owning connection identifier.
     ///   - streamId: Stream identifier associated with receiving.
     case startedReceiving(String, String)
-
-    /// A data channel was created/opened.
-    ///
-    /// - Parameters:
-    ///   - connectionId: The owning connection identifier.
-    ///   - label: The data channel label.
-    case dataChannel(String, String)
-
-    /// A data channel message was received.
-    ///
-    /// - Parameters:
-    ///   - connectionId: The owning connection identifier.
-    ///   - label: The data channel label.
-    ///   - data: The raw message payload.
-    case dataChannelMessage(String, String, Data)
 
     /// The device changed network: the next offer moves the call there.
     ///

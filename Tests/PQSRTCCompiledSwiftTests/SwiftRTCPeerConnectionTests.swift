@@ -414,6 +414,28 @@ struct SwiftRTCPeerConnectionTests {
         await server.close()
     }
 
+    @Test("a data channel the other side opens is closed again", .timeLimit(.minutes(1)))
+    func dataChannelIsClosed() async throws {
+        let peer = try PeerConnection(configuration: .init())
+        _ = try await peer.addTransceiver(.audio)
+        let channel = try await peer.createDataChannel(label: "notes")
+        let candidates = Trickle()
+        candidates.send = { try? await peer.addRemoteCandidate($0.sdp) }
+        let callee = RTCPeerConnection(configuration: RTCConfiguration(), delegate: candidates)
+        try await callee.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: try await peer.setLocalDescription().sdp))
+        let answer = try await callee.answer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+        try await callee.setLocalDescription(answer)
+        try await peer.setRemoteDescription(.init(type: .answer, sdp: answer.sdp))
+        candidates.start()
+
+        var events: [DataChannel.Event] = []
+        for await event in channel.events { events.append(event) }
+        #expect(events == [.opened, .closed])
+        #expect(callee.iceConnectionState == .connected)
+        callee.close()
+        await peer.close()
+    }
+
     private static func lines(_ prefix: String, of sdp: String) -> [String] {
         sdp.split(whereSeparator: \.isNewline).filter { $0.hasPrefix(prefix) }.map(String.init)
     }
@@ -730,7 +752,6 @@ private final class Tracks: RTCPeerConnectionDelegate, @unchecked Sendable {
     func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
 }
 
@@ -810,7 +831,6 @@ private final class Trickle: RTCPeerConnectionDelegate, @unchecked Sendable {
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) { lock.withLock { asked += 1 } }
 }
 #endif

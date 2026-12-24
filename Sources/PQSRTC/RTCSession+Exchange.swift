@@ -440,7 +440,7 @@ extension RTCSession {
         }
 #else
         let cachedSignalingState = signalingStateByConnectionId[connection.id.normalizedConnectionId]
-        let isStable = cachedSignalingState?.state == .stable
+        let isStable = cachedSignalingState == .stable
             || cachedSignalingState?.description == "stable"
         guard isStable else {
             pendingDeferredSfuRenegotiationOffers[normId] = pending
@@ -1527,26 +1527,6 @@ extension RTCSession {
             try await processAllQueuedCandidates(connection: connection, consumer: consumer)
         } else {
             logger.log(level: .warning, message: "Not processing candidate yet - pcState is \(state), waiting for setRemote state")
-        }
-    }
-
-    func processDataMessage(connectionId: String,
-                            channelLabel: String,
-                            data: Data) async throws {
-        let message = RTCDataChannelMessage(
-            connectionId: connectionId,
-            channelLabel: channelLabel,
-            data: data)
-
-        if let handler = dataChannelMessageHandler {
-            await handler(message)
-            return
-        }
-
-        if let text = String(data: data, encoding: .utf8) {
-            logger.log(level: .info, message: "Unhandled data channel message (label=\(channelLabel)) text=\(text)")
-        } else {
-            logger.log(level: .info, message: "Unhandled data channel message (label=\(channelLabel)) bytes=\(data.count)")
         }
     }
 

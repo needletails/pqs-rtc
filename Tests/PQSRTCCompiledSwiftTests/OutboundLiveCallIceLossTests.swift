@@ -139,7 +139,7 @@ struct OutboundLiveCallIceLossTests {
         )
 
         await deliver(
-            .standardizedIceConnectionState(connectionId, SPTIceConnectionState(state: .disconnected)),
+            .standardizedIceConnectionState(connectionId, .disconnected),
             to: session,
             connectionId: connectionId
         )
@@ -161,7 +161,7 @@ struct OutboundLiveCallIceLossTests {
         )
 
         await deliver(
-            .standardizedIceConnectionState(connectionId, SPTIceConnectionState(state: .disconnected)),
+            .standardizedIceConnectionState(connectionId, .disconnected),
             to: session,
             connectionId: connectionId
         )
@@ -183,7 +183,7 @@ struct OutboundLiveCallIceLossTests {
 
         // Interface loss can take ICE from connected straight to failed.
         let continuation = await session.peerConnectionNotificationsContinuation
-        continuation.yield(.standardizedIceConnectionState(connectionId, SPTIceConnectionState(state: .failed)))
+        continuation.yield(.standardizedIceConnectionState(connectionId, .failed))
 
         let offerSent = await waitUntil(timeoutSeconds: 10) {
             await transport.oneToOneFlags.contains(.offer)
@@ -206,7 +206,7 @@ struct OutboundLiveCallIceLossTests {
         let stream = try #require(await session.appStateStream())
 
         let continuation = await session.peerConnectionNotificationsContinuation
-        continuation.yield(.standardizedIceConnectionState(connectionId, SPTIceConnectionState(state: .failed)))
+        continuation.yield(.standardizedIceConnectionState(connectionId, .failed))
 
         let failed = await waitForFailure(stream, timeoutSeconds: 5)
         let state = await session.callState.currentState

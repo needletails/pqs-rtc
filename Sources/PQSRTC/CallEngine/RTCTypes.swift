@@ -22,24 +22,23 @@ enum RTCSdpType: Int, Sendable {
     case offer, prAnswer, answer, rollback
 }
 
-enum RTCSignalingState: Int, Sendable {
+enum RTCSignalingState: String, Sendable, CustomStringConvertible {
     case stable, haveLocalOffer, haveLocalPrAnswer, haveRemoteOffer, haveRemotePrAnswer, closed
+    var description: String { rawValue }
 }
 
-enum RTCIceGatheringState: Int, Sendable {
+enum RTCIceGatheringState: String, Sendable, CustomStringConvertible {
     case new, gathering, complete
+    var description: String { rawValue }
 }
 
-enum RTCIceConnectionState: Int, Sendable {
+enum RTCIceConnectionState: String, Sendable, CustomStringConvertible {
     case new, checking, connected, completed, failed, disconnected, closed, count
+    var description: String { rawValue }
 }
 
 enum RTCPeerConnectionState: Int, Sendable {
     case new, connecting, connected, disconnected, failed, closed
-}
-
-enum RTCDataChannelState: Int, Sendable {
-    case connecting, open, closing, closed
 }
 
 enum RTCMediaStreamTrackState: Int, Sendable {
@@ -123,13 +122,9 @@ struct RTCIceServer: Sendable {
     let credential: String
 }
 
-enum RTCIceTransportPolicy: Sendable {
-    case all, relay
-}
-
 final class RTCConfiguration {
     var iceServers: [RTCIceServer] = []
-    var iceTransportPolicy = RTCIceTransportPolicy.all
+    var iceTransportPolicy = IceTransportSelection.all
     var enableDscp = false
     /// Media travels only sealed by a frame cryptor: without one nothing is sent, and
     /// nothing received is decoded.

@@ -21,14 +21,6 @@ import NeedleTailLogger
 import BinaryCodable
 #endif
 
-struct SPTVideoTrack {
-#if os(Android)
-    let track: RTCVideoTrack
-#elseif !os(Android)
-    let track: RTCVideoTrack
-#endif
-}
-
 extension RTCSession {
 
     func remoteParticipantVideoRendererAttachmentKey(connectionId: String, participantId: String) -> String {
@@ -3585,7 +3577,7 @@ extension RTCSession {
     /// - Parameter connection: The connection to add the video track to
     /// - Returns: Tuple containing the video track and updated connection
     /// - Throws: RTCSessionError if creation fails
-    func createLocalVideoTrack(with connection: RTCConnection) async throws -> (SPTVideoTrack, RTCConnection) {
+    func createLocalVideoTrack(with connection: RTCConnection) async throws -> (RTCVideoTrack, RTCConnection) {
         logger.log(level: .info, message: "Creating local video track for connection: \(connection.id)")
         
         var updatedConnection = connection
@@ -3614,7 +3606,7 @@ extension RTCSession {
         }
         
         logger.log(level: .info, message: "Successfully created local video track for connection: \(connection.id)")
-        return (.init(track: videoTrack), updatedConnection)
+        return (videoTrack, updatedConnection)
     }
 
     /// Rebuilds the local video sender pipeline by creating a fresh `RTCVideoSource` + `RTCVideoTrack`

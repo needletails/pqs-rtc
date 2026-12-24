@@ -199,7 +199,7 @@ extension RTCSession {
 
     func noteIceConnectionStateAndSettleRemoteCameraTilesIfNeeded(
         connection: RTCConnection,
-        newState: SPTIceConnectionState
+        newState: RTCIceConnectionState
     ) async {
         let norm = connection.id.normalizedConnectionId
         let newDesc = newState.description
@@ -4899,8 +4899,6 @@ extension RTCSession {
                     .standardizedIceConnectionState(let id, _),
                     .removedIceCandidates(let id, _),
                     .startedReceiving(let id, _),
-                    .dataChannel(let id, _),
-                    .dataChannelMessage(let id, _, _),
                     .shouldNegotiate(let id):
                 connectionId = id
             }
@@ -4919,7 +4917,7 @@ extension RTCSession {
                 self.logger.log(level: .info, message: "peerConnection new signaling state: \(stateChanged.description)")
                 let norm = connectionId.normalizedConnectionId
                 signalingStateByConnectionId[norm] = stateChanged
-                let isStable = stateChanged.description == "stable" || stateChanged.state == .stable
+                let isStable = stateChanged == .stable
                 if isStable {
                     self.screenShareSignalingDidBecomeStable(connectionId: connectionId)
                 }
@@ -5942,7 +5940,7 @@ extension RTCSession {
                     connection: connection,
                     newState: newState
                 )
-                if newState.state == .connected {
+                if newState == .connected {
                     markIceConnectedOrCompleted(connectionId: connection.id, call: connection.call)
                     let callDirection = await self.callState.callDirection
                         ?? self.inferredCallDirection(for: connection.call)
@@ -5979,7 +5977,7 @@ extension RTCSession {
                     }
 #endif
                 }
-                if newState.state == .closed {
+                if newState == .closed {
                     clearIceConnectedOrCompleted(connectionId: connection.id)
 #if !os(Android)
                     stopOutboundRtpStatsLogging(connectionId: connection.id)
@@ -6045,7 +6043,7 @@ extension RTCSession {
 
                 // Some platforms primarily surface "connected/completed" through standardized ICE.
                 // Ensure fallback timer and call-state are updated from this path as well.
-                if newState.state == .connected || newState.state == .completed {
+                if newState == .connected || newState == .completed {
                     markIceConnectedOrCompleted(connectionId: connection.id, call: connection.call)
                     cancelRelayFallbackTimer(connectionId: connection.id)
                     cancelDisconnectGraceTask()
@@ -6078,18 +6076,18 @@ extension RTCSession {
                 // Ignore stale disconnected/failed/closed callbacks from the recycled peer
                 // until retry completes, otherwise we can tear down the fresh replacement.
                 if relayFallbackRetryingConnectionIds.contains(connection.id.normalizedConnectionId),
-                   newState.state == .failed || newState.state == .disconnected || newState.state == .closed {
+                   newState == .failed || newState == .disconnected || newState == .closed {
                     self.logger.log(level: .debug, message: "Ignoring ICE state \(newState.description) while relay fallback retry is in progress for \(connection.id)")
                     continue
                 }
 
-                if newState.state == .failed {
+                if newState == .failed {
                     if await retryWithRelayIfNeeded(call: connection.call, reason: "ice_failed") {
                         continue
                     }
                 }
 
-                if newState.state == .disconnected {
+                if newState == .disconnected {
                     if shouldDeferDisconnectFailure(for: connection.call) {
                         self.logger.log(level: .warning, message: "Deferring disconnect failure while outbound relay fallback remains available for \(connection.id)")
                         continue
@@ -6103,7 +6101,7 @@ extension RTCSession {
                     }
                 }
 
-                if newState.state == .failed || newState.state == .disconnected || newState.state == .closed {
+                if newState == .failed || newState == .disconnected || newState == .closed {
                     cancelDisconnectGraceTask()
 #if !os(Android)
                     stopOutboundRtpStatsLogging(connectionId: connection.id)
@@ -6119,9 +6117,9 @@ extension RTCSession {
                     }
 
                     let errorMessage: String
-                    if newState.state == .failed {
+                    if newState == .failed {
                         errorMessage = "PeerConnection Failed"
-                    } else if newState.state == .disconnected {
+                    } else if newState == .disconnected {
                         errorMessage = "PeerConnection Disconnected"
                     } else {
                         errorMessage = "PeerConnection Closed"
@@ -6226,26 +6224,6 @@ extension RTCSession {
                     logger.log(level: .error, message: "Failed to create encrypted frame")
                 }
 #endif
-            case .dataChannel(let connectionId, let channelLabel):
-                logger.log(level: .info, message: "Data channel '\(channelLabel)' opened for connection \(connectionId)")
-#if !os(Android)
-                if let dataChannel = connection.delegateWrapper.delegate?.getDataChannel(for: channelLabel) {
-                    var updated = connection
-                    updated.dataChannels[channelLabel] = dataChannel
-                    await connectionManager.updateConnection(id: updated.id, with: updated)
-                }
-#endif
-            case .dataChannelMessage(_, let channelLabel, let data):
-
-                self.logger.log(level: .info, message: "Received data channel message on channel: \(channelLabel), size: \(data.count) bytes")
-                do {
-                    try await processDataMessage(
-                        connectionId: connectionId,
-                        channelLabel: channelLabel,
-                        data: data)
-                } catch {
-                    logger.log(level: .error, message: "Failed to process data message: \(error)")
-                }
             case .shouldNegotiate(let connectionId):
                 // Not waited for: the answer comes through this loop too.
                 Task { [weak self] in await self?.offerOnNewNetwork(connectionId: connectionId) }

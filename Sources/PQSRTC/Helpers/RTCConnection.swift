@@ -41,7 +41,7 @@ import FoundationEssentials
 /// A single WebRTC PeerConnection plus associated routing, identity, and crypto state.
 ///
 /// `RTCSession` stores one `RTCConnection` per active peer (1:1) or per SFU endpoint
-/// (group calls), and uses it to manage tracks, data channels, and frame cryptors.
+/// (group calls), and uses it to manage tracks and frame cryptors.
 /* SKIP @bridge */ struct RTCConnection: TaskObjectProtocol {
     // Shared properties for both platforms
     /// Stable identifier for this connection (used for routing/correlation).
@@ -128,7 +128,6 @@ import FoundationEssentials
     var remoteVideoTrack: RTCVideoTrack?
     /// Extra sinks (e.g. PiP) attached via ``RTCSession/addAuxiliaryRemoteVideoRenderer``; kept on the connection so SFU renegotiation can move them to a replaced inbound track.
     var auxiliaryRemoteVideoRenderers: [RTCVideoRenderWrapper] = []
-    var dataChannels: [String: RTCDataChannel] = [:]
 
     /// Group-call support (SFU / conference): multiple remote participants can be received on a single PeerConnection.
     ///

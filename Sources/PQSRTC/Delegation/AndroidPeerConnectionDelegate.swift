@@ -60,23 +60,19 @@ final class AndroidPeerConnectionDelegate: RTCPeerConnectionDelegate {
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {
-        let new = SPTSignalingState(state: stateChanged)
-        notify("Signaling state changed to: \(new)", .signalingStateDidChange(connectionId, new))
+        notify("Signaling state changed to: \(stateChanged)", .signalingStateDidChange(connectionId, stateChanged))
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
-        let new = SPTIceGatheringState(state: newState)
-        notify("ICE gathering state changed to: \(new)", .iceGatheringDidChange(connectionId, new))
+        notify("ICE gathering state changed to: \(newState)", .iceGatheringDidChange(connectionId, newState))
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
-        let new = SPTIceConnectionState(state: newState)
-        notify("ICE connection state changed to: \(new)", .iceConnectionStateDidChange(connectionId, new))
+        notify("ICE connection state changed to: \(newState)", .iceConnectionStateDidChange(connectionId, newState))
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {
-        let new = SPTIceConnectionState(state: newState)
-        notify("Standardized ICE connection state changed to: \(new)", .standardizedIceConnectionState(connectionId, new))
+        notify("Standardized ICE connection state changed to: \(newState)", .standardizedIceConnectionState(connectionId, newState))
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
@@ -115,10 +111,6 @@ final class AndroidPeerConnectionDelegate: RTCPeerConnectionDelegate {
 
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {
         notify("Device changed network; PeerConnection should negotiate", .shouldNegotiate(connectionId))
-    }
-
-    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
-        notify("Data channel opened: \(dataChannel.label)", .dataChannel(connectionId, dataChannel.label))
     }
 }
 #endif

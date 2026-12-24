@@ -409,12 +409,6 @@ public actor RTCSession {
     /// Media delegate used for group-call/conference style track notifications.
     var mediaDelegate: RTCSessionMediaEvents?
     
-    /// Handler invoked for inbound WebRTC data-channel messages.
-    ///
-    /// Set this if you want to receive arbitrary app-level messages (e.g. chat, control signals)
-    /// delivered over `RTCDataChannel`.
-    var dataChannelMessageHandler: (@Sendable (RTCDataChannelMessage) async -> Void)?
-    
     /// Controls how inbound receiver events map to a `participantId`.
     var remoteParticipantIdResolver: RemoteParticipantIdResolver?
     
@@ -630,7 +624,7 @@ public actor RTCSession {
     /// Inbound SFU renegotiation offers deferred until signaling is stable or a placeholder relay
     /// offer is replaced by a distinct screen SSRC.
     var pendingDeferredSfuRenegotiationOffers: [String: (SessionDescription, Call)] = [:]
-    var signalingStateByConnectionId: [String: SPTSignalingState] = [:]
+    var signalingStateByConnectionId: [String: RTCSignalingState] = [:]
 
 #if os(Android)
     /// Last SFU remote offer successfully applied on Android, keyed by normalized connection id.
@@ -2125,17 +2119,6 @@ public actor RTCSession {
             localIdentity: localIdentity)
     }
 
-    // MARK: - Public data-channel API
-    
-    /// Sets a handler invoked for inbound WebRTC data-channel messages.
-    ///
-    /// - Note: The handler runs asynchronously and may be called multiple times concurrently.
-    func setDataChannelMessageHandler(
-        _ handler: (@escaping @Sendable (RTCDataChannelMessage) async -> Void)
-    ) {
-        self.dataChannelMessageHandler = handler
-    }
-
     // MARK: - Public inbound call acceptance API
     
     /// Sets whether the current inbound call may proceed.
@@ -2775,26 +2758,6 @@ enum ConnectionErrors: Error, Sendable {
 /// Minimal state used when sequencing peer-connection operations.
 enum PeerConnectionState: Sendable {
     case setRemote, none
-}
-
-/// A decoded WebRTC data-channel message, annotated with routing metadata.
-///
-/// `connectionId` and `channelLabel` let your app correlate messages to the
-/// right peer and channel when multiple calls/data channels are active.
-struct RTCDataChannelMessage: Sendable {
-    /// Connection identifier associated with the underlying PeerConnection.
-    let connectionId: String
-    /// WebRTC data channel label.
-    let channelLabel: String
-    /// Raw message payload.
-    let data: Data
-
-    /// Creates a new data-channel message container.
-    init(connectionId: String, channelLabel: String, data: Data) {
-        self.connectionId = connectionId
-        self.channelLabel = channelLabel
-        self.data = data
-    }
 }
 
 /// Configures how frame-level E2EE keys are applied to the WebRTC key provider.

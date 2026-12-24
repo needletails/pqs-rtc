@@ -249,7 +249,7 @@ extension RTCSession {
                 username: self.username,
                 credential: self.password)
         ]
-        config.iceTransportPolicy = selectedIcePolicy == .relay ? .relay : .all
+        config.iceTransportPolicy = selectedIcePolicy
         config.iceServers = iceServers
         config.enableDscp = true
         config.requiresFrameEncryption = enableEncryption
@@ -637,10 +637,10 @@ extension RTCSession {
             let (videoTrack, returnedConnection) = try await self.createLocalVideoTrack(with: connection)
             // Use the returned updated connection so we keep rtcVideoCaptureWrapper
             updatedConnection = returnedConnection
-            updatedConnection.localVideoTrack = videoTrack.track
+            updatedConnection.localVideoTrack = videoTrack
             let id = sdpSafeStreamId(for: connection.localParticipantId)
             // Add video track to peer connection and capture the returned sender
-            let maybeVideoSender = updatedConnection.peerConnection.add(videoTrack.track, streamIds: [id])
+            let maybeVideoSender = updatedConnection.peerConnection.add(videoTrack, streamIds: [id])
 
 #if !os(Android)
             if connectsToServer(updatedConnection) {

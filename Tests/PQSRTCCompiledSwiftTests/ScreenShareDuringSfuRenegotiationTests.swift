@@ -132,7 +132,7 @@ struct ScreenShareDuringSfuRenegotiationTests {
             encoding: .utf8
         )
         let body = try SourceContract.sourceBody(of: "renegotiateScreenShareIfNeeded", in: source)
-        #expect(body.contains("signalingStateByConnectionId[connection.id.normalizedConnectionId]?.state == .haveRemoteOffer"))
+        #expect(body.contains("signalingStateByConnectionId[connection.id.normalizedConnectionId] == .haveRemoteOffer"))
         #expect(body.contains("remoteOfferPending: remoteOfferPending"))
     }
 }

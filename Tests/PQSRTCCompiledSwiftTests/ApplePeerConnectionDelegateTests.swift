@@ -131,49 +131,6 @@ struct ApplePeerConnectionDelegateTests {
     }
 
     @Test
-    func dataChannelOpenStoresChannel_andMessageYieldsNotification() async throws {
-        let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
-        let delegate = ApplePeerConnectionDelegate(
-            connectionId: "conn",
-            logger: NeedleTailLogger("[test]"),
-            continuation: continuation
-        )
-
-        let pc = try makePeerConnection()
-
-        let channel = RTCDataChannel(label: "chat")
-        delegate.peerConnection(pc, didOpen: channel)
-        let event1 = await nextEvent(from: stream)
-
-        switch event1 {
-        case .dataChannel(let connectionId, let label):
-            #expect(connectionId == "conn")
-            #expect(label == "chat")
-        default:
-            Issue.record("Expected .dataChannel")
-        }
-
-        let fetched = delegate.getDataChannel(for: "chat")
-        #expect(fetched === channel)
-
-        let payload = Data([0x01, 0x02, 0x03])
-        let buffer = RTCDataBuffer(data: payload, isBinary: true)
-        delegate.dataChannel(channel, didReceiveMessageWith: buffer)
-
-        let event2 = await nextEvent(from: stream)
-        switch event2 {
-        case .dataChannelMessage(let connectionId, let label, let data):
-            #expect(connectionId == "conn")
-            #expect(label == "chat")
-            #expect(data == payload)
-        default:
-            Issue.record("Expected .dataChannelMessage")
-        }
-
-        await delegate.shutdown()
-    }
-
-    @Test
     func emptyConnectionIdSuppressesYields() async throws {
         let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         let delegate = ApplePeerConnectionDelegate(
