@@ -38,6 +38,19 @@ struct SwiftRTCPeerConnectionTests {
         #expect(call.receivedSize == (isScreen ? CGSize(width: 1_280, height: 720) : CGSize(width: 640, height: 360)))
     }
 
+    /// H.264 encoders take even sizes only. A shared screen or window can have any: the
+    /// first is a 16-inch MacBook Pro's.
+    @Test("a picture with an odd side arrives, without its last row or column", arguments: ["h264", "vp8"],
+          [CGSize(width: 1_728, height: 1_117), CGSize(width: 739, height: 1_600)])
+    func oddPictureSize(codec: String, size: CGSize) async throws {
+        let call = try await LoopbackCall(requiresFrameEncryption: false, only: codec, source: RTCVideoSource(isScreen: true),
+                                          width: Int(size.width), height: Int(size.height))
+        defer { call.close() }
+        #expect(try await call.connects())
+        #expect(await call.picturesArrive(within: 10))
+        #expect(call.receivedSize == (size.width == 739 ? CGSize(width: 738, height: 1_600) : CGSize(width: 1_728, height: 1_116)))
+    }
+
     /// An encrypted call must never fall back to media the SFU can read.
     @Test("with frame encryption required and no cryptor, nothing is sent or shown")
     func encryptedCallWithoutCryptorCarriesNothing() async throws {

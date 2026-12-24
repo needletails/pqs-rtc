@@ -298,7 +298,10 @@ public final class RTCRtpSender: NSObject, @unchecked Sendable {
 
     private func send(_ frame: RTCVideoFrame, with video: VideoTrackSender, on transceiver: Transceiver) async {
         let (track, encoding) = state.withLock { ($0.track, $0.encoding) }
-        guard let track, encoding.isActive, await transceiver.sends, let picture = frame.encoderFrame else { return }
+        guard let track, encoding.isActive, await transceiver.sends, var picture = frame.encoderFrame else { return }
+        // H.264 encoders refuse a picture with an odd side: its last row or column is left out.
+        picture.width &= ~1
+        picture.height &= ~1
         await video.setEnabled(track.isEnabled)
         // A camera's pictures take the size their bitrate carries (0); a screen's text must
         // stay readable.
