@@ -23,7 +23,7 @@ extension RTCSession {
     internal static func shouldDelayReceiverFrameCryptorBindingForUuidPlaceholder(
         enableEncryption: Bool,
         isGroupCallConnection: Bool,
-        frameEncryptionKeyMode: RTCFrameEncryptionKeyMode,
+        frameEncryptionKeyMode: FrameEncryptionKeyMode,
         participantIdOverride: String?
     ) -> Bool {
         guard enableEncryption else { return false }
@@ -37,7 +37,7 @@ extension RTCSession {
     internal static func shouldSkipReceiverFrameCryptorBindingForUnstableGroupParticipantId(
         enableEncryption: Bool,
         isGroupCallConnection: Bool,
-        frameEncryptionKeyMode: RTCFrameEncryptionKeyMode,
+        frameEncryptionKeyMode: FrameEncryptionKeyMode,
         participantIdOverride: String?,
         connectionId: String,
         remoteParticipantId: String,

@@ -356,10 +356,10 @@ extension RTCSession {
 
         // Copy remote identity props before we write over them
         guard let remoteFrameProps = call.frameIdentityProps else {
-            throw RTCErrors.invalidConfiguration("Call must have a frame identity")
+            throw RTCSessionError.invalidConfiguration("Call must have a frame identity")
         }
         guard let remoteSignalingProps = call.signalingIdentityProps else {
-            throw RTCErrors.invalidConfiguration("Call must have a signaling identity")
+            throw RTCSessionError.invalidConfiguration("Call must have a signaling identity")
         }
 
         do {
@@ -426,7 +426,7 @@ extension RTCSession {
     ///
     /// This method waits for the app to decide whether to accept the call via
     /// ``RTCSession/setCanAnswer(_:)`` or ``RTCSession/setCallAnswerState(_:for:)``.
-    /// If accepted, it will create and send an encrypted SDP offer via ``RTCTransportEvents/sendOneToOneOffer(_:call:)``.
+    /// If accepted, it will create and send an encrypted SDP offer via ``CallTransport/sendOneToOneOffer(_:call:)``.
     public func finishCryptoSessionCreation(
         ciphertext: Data,
         call: Call
@@ -452,7 +452,7 @@ extension RTCSession {
                 resolvedCall = call
             } else {
                 guard let recipient = call.recipients.first else {
-                    throw RTCErrors.invalidConfiguration("Received ciphertext without a recipient in call")
+                    throw RTCSessionError.invalidConfiguration("Received ciphertext without a recipient in call")
                 }
                 var normalizedCall = call
                 let remoteSender = normalizedCall.sender
@@ -469,7 +469,7 @@ extension RTCSession {
         let recipient: Call.Participant
         if Self.usesPairwiseFrameIdentityResolution(call: resolvedCall) {
             guard let resolvedRecipient = resolvedCall.recipients.first else {
-                throw RTCErrors.invalidConfiguration("Received ciphertext without a resolved recipient in call")
+                throw RTCSessionError.invalidConfiguration("Received ciphertext without a resolved recipient in call")
             }
             recipient = resolvedRecipient
         } else {
@@ -580,7 +580,7 @@ extension RTCSession {
 
                 let keyBundle = try await pcKeyManager.fetchCallKeyBundle()
                 guard let localProps = await keyBundle.sessionIdentity.props(symmetricKey: keyBundle.symmetricKey) else {
-                    throw RTCErrors.invalidConfiguration("Local Props are missing")
+                    throw RTCSessionError.invalidConfiguration("Local Props are missing")
                 }
 
                 //If we are Offering we need to feed our already created local signaling identity.
@@ -718,10 +718,10 @@ extension RTCSession {
         let frameBundle = try await keyManager.fetchCallKeyBundle()
         let signalingBundle = try await pcKeyManager.fetchCallKeyBundle()
         guard let frameProps = await frameBundle.sessionIdentity.props(symmetricKey: frameBundle.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local frame identity props are missing")
+            throw RTCSessionError.invalidConfiguration("Local frame identity props are missing")
         }
         guard let signalingProps = await signalingBundle.sessionIdentity.props(symmetricKey: signalingBundle.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local signaling identity props are missing")
+            throw RTCSessionError.invalidConfiguration("Local signaling identity props are missing")
         }
         outboundCall.frameIdentityProps = frameProps
         outboundCall.signalingIdentityProps = signalingProps
@@ -1814,7 +1814,7 @@ extension RTCSession {
                 mediaKind: mediaKind,
                 reason: reason)
         )
-        throw RTCErrors.encryptionFailed(reason)
+        throw RTCSessionError.encryptionFailed(reason)
     }
 
     /// Clears fail-closed state after a sender cryptor binds successfully (late-bind recovery).
@@ -1888,7 +1888,7 @@ extension RTCSession {
                     mediaKind: "sender",
                     reason: "Android sender FrameCryptor attach failed")
             )
-            throw RTCErrors.encryptionFailed("Android sender FrameCryptor attach failed")
+            throw RTCSessionError.encryptionFailed("Android sender FrameCryptor attach failed")
         }
         if e2eeSenderFailedConnectionIds.remove(connection.id.normalizedConnectionId) != nil {
             notifyE2EEState(
@@ -1914,7 +1914,7 @@ extension RTCSession {
             }
             try await Task.sleep(nanoseconds: pollIntervalNanoseconds)
         }
-        throw RTCErrors.invalidConfiguration(
+        throw RTCSessionError.invalidConfiguration(
             "Timed out waiting for sender frame key provisioning for connection \(displayConnectionId)"
         )
     }
@@ -2054,7 +2054,7 @@ extension RTCSession {
         if enableEncryption {
             ensureFrameKeyProviderIfNeeded()
             guard let keyProvider else {
-                throw RTCErrors.invalidConfiguration("FrameCryptorKeyProvider is nil (enableEncryption=true)")
+                throw RTCSessionError.invalidConfiguration("FrameCryptorKeyProvider is nil (enableEncryption=true)")
             }
             // Apply media key to the WebRTC key provider.
             // - Shared-key mode: one key ring for all participants.
@@ -2167,7 +2167,7 @@ extension RTCSession {
         if enableEncryption {
             ensureFrameKeyProviderIfNeeded()
             guard let keyProvider else {
-                throw RTCErrors.invalidConfiguration("FrameCryptorKeyProvider is nil (enableEncryption=true)")
+                throw RTCSessionError.invalidConfiguration("FrameCryptorKeyProvider is nil (enableEncryption=true)")
             }
             if frameEncryptionKeyMode == .shared {
                 // Shared-key mode: same media key & index is used for decrypting frames, independent of participantId.
@@ -2281,10 +2281,10 @@ extension RTCSession {
                 level: .info,
                 message: "Seeded frame recipient identity from call props before sender ratchet connId=\(connection.id)")
         } else {
-            throw RTCErrors.invalidConfiguration("Missing connection identity for ID: \(connection.id)")
+            throw RTCSessionError.invalidConfiguration("Missing connection identity for ID: \(connection.id)")
         }
         guard let storedRemoteProps = await remoteConnectionIdentity.sessionIdentity.props(symmetricKey: remoteConnectionIdentity.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Remote peer did not provide a valid connection identity")
+            throw RTCSessionError.invalidConfiguration("Remote peer did not provide a valid connection identity")
         }
         let remoteProps = senderRemoteFrameProps(
             connection: connection,
@@ -2376,7 +2376,7 @@ extension RTCSession {
         sessionDiscriminator: String? = nil
     ) async throws -> SessionIdentity {
         guard var props = await sessionIdentity.props(symmetricKey: symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local frame identity props are missing")
+            throw RTCSessionError.invalidConfiguration("Local frame identity props are missing")
         }
 
         // Media keys are derived from PQXDH ciphertexts that are scoped to direction, peer
@@ -2430,7 +2430,7 @@ extension RTCSession {
 
         let remoteConnectionIdentity = try await keyManager.fetchConnectionIdentity(connection: connectionId)
         guard let remoteProps = await remoteConnectionIdentity.sessionIdentity.props(symmetricKey: remoteConnectionIdentity.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Remote peer did not provide a valid connection identity")
+            throw RTCSessionError.invalidConfiguration("Remote peer did not provide a valid connection identity")
         }
 
         guard !ciphertext.isEmpty else {
@@ -2615,10 +2615,10 @@ extension RTCSession {
         }
 
         guard let frameProps = await localFrameIdentity.sessionIdentity.props(symmetricKey: localFrameIdentity.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local frame identity props are missing")
+            throw RTCSessionError.invalidConfiguration("Local frame identity props are missing")
         }
         guard let signalingProps = await localSignalingIdentity.sessionIdentity.props(symmetricKey: localSignalingIdentity.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local signaling identity props are missing")
+            throw RTCSessionError.invalidConfiguration("Local signaling identity props are missing")
         }
 
         var call = call
@@ -2658,7 +2658,7 @@ extension RTCSession {
         }
 
         guard let connection = await connectionManager.findConnection(with: call.sharedCommunicationId) else {
-            throw RTCErrors.connectionNotFound
+            throw RTCSessionError.connectionNotFound
         }
 
         let initialState = connection.cipherNegotiationState

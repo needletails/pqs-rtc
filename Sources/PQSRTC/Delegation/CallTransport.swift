@@ -1,5 +1,5 @@
 //
-//  RTCCipherTransport.swift
+//  CallTransport.swift
 //  pqs-rtc
 //
 //  Created by Cole M on 12/2/25.
@@ -25,7 +25,7 @@ import BinaryCodable
 /// (websocket, push, HTTP, etc.) and routing inbound messages back into the SDK.
 ///
 /// See <doc:Transport> for practical routing guidance.
-public protocol RTCTransportEvents: Sendable {
+public protocol CallTransport: Sendable {
     /// Sends an opaque media-ratchet ciphertext blob to a specific recipient.
     ///
     /// The SDK uses ciphertext messages for:

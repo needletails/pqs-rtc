@@ -13,7 +13,7 @@ import Dispatch
 /// wait must not run inside the inbound job or the signalling lane wedges.
 @Suite(.serialized)
 struct InboundScreenSharePreemptSignallingLaneTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [(call: Call, sfuRecipientId: String)] = []
         private(set) var sfuFlags: [PacketFlag] = []
         private(set) var sfuPackets: [RatchetMessagePacket] = []

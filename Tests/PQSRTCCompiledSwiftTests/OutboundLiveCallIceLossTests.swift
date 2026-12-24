@@ -10,7 +10,7 @@ import Testing
 /// configures a relay fallback.
 @Suite(.serialized)
 struct OutboundLiveCallIceLossTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var oneToOneFlags: [PacketFlag] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
@@ -51,7 +51,7 @@ struct OutboundLiveCallIceLossTests {
     /// An outbound 1:1 call whose first (direct ICE) peer connection reached `.connected`, with the
     /// signaling identities a relay re-offer needs and the peer-notifications consumer running.
     private func makeConnectedOutboundCall(
-        strategy: RTCIceTransportPolicyStrategy,
+        strategy: IceTransportPolicy,
         gracePeriodMs: UInt64
     ) async throws -> (session: RTCSession, transport: Transport, call: Call, connectionId: String) {
         let transport = Transport()

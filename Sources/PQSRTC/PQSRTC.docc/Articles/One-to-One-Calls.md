@@ -5,9 +5,9 @@ This article describes the 1:1 call flow using ``RTCSession``.
 The SDK exposes two layers:
 
 - **Signaling primitives**: ``RTCSession/handleOffer(call:sdp:metadata:)``, ``RTCSession/handleAnswer(call:sdp:)``, ``RTCSession/handleCandidate(call:candidate:)``
-- **E2EE handshake**: an opaque ciphertext exchange over your transport (``RTCTransportEvents/sendCiphertext(recipient:connectionId:ciphertext:call:)``)
+- **E2EE handshake**: an opaque ciphertext exchange over your transport (``CallTransport/sendCiphertext(recipient:connectionId:ciphertext:call:)``)
 
-> Note: 1:1 calls can be used with either ``RTCFrameEncryptionKeyMode/shared`` or ``RTCFrameEncryptionKeyMode/perParticipant``. Group calls should use `perParticipant`.
+> Note: 1:1 calls can be used with either ``FrameEncryptionKeyMode/shared`` or ``FrameEncryptionKeyMode/perParticipant``. Group calls should use `perParticipant`.
 >
 > If your 1:1 call is relayed through an SFU room and frame encryption is enabled, also read
 > <doc:OneToOneSfuFrameE2EE>. The transport still sends opaque ciphertext, but that ciphertext
@@ -46,7 +46,7 @@ let updatedCall = try await session.finishCryptoSessionCreation(
   ciphertext: ciphertext,
   call: call
 )
-// finishCryptoSessionCreation will send the encrypted SDP offer via RTCTransportEvents.sendOneToOneMessage(..., flag: .offer, ...).
+// finishCryptoSessionCreation will send the encrypted SDP offer via CallTransport.sendOneToOneMessage(..., flag: .offer, ...).
 ```
 
 To reject:
@@ -72,7 +72,7 @@ let processedCall = try await session.handleOffer(
   metadata: metadata
 )
 
-// `handleOffer` will send an encrypted SDP answer via RTCTransportEvents.sendOneToOneMessage(..., flag: .answer, ...).
+// `handleOffer` will send an encrypted SDP answer via CallTransport.sendOneToOneMessage(..., flag: .answer, ...).
 ```
 
 ### 2) Exchange ICE candidates
@@ -94,7 +94,7 @@ try await session.handleAnswer(call: call, sdp: answer)
 ## Troubleshooting
 
 - If the caller never sends an offer after `finishCryptoSessionCreation`, check that you set `setCanAnswer(true)` (or `setCallAnswerState(_:for:)`).
-- If you see “RTCTransportEvents delegate not set”, pass a transport into ``RTCSession/init(iceServers:username:password:iceTransportPolicyStrategy:iceDisconnectGracePeriodMs:logger:logLevel:cryptorConfig:delegate:)`` or call ``RTCSession/setDelegate(_:)``.
+- If you see “CallTransport delegate not set”, pass a transport into ``RTCSession/init(iceServers:username:password:iceTransportPolicyStrategy:iceDisconnectGracePeriodMs:logger:logLevel:cryptorConfig:delegate:)`` or call ``RTCSession/setDelegate(_:)``.
 - If audio/video decrypts as `missingKey`, ensure both sides are consistently using the same participant IDs (see <doc:End-to-End-Encryption>).
 - If 1:1 SFU media renders with FrameCryptor disabled but not when enabled, check the `call_cipher`
   contract in <doc:OneToOneSfuFrameE2EE> before changing PeerConnection or receiver creation.

@@ -231,7 +231,7 @@ public final class VideoCallViewController: UICollectionViewController {
         self.setupConferencePageIndicator()
 
         localVideoMirrorObserver = NotificationCenter.default.addObserver(
-            forName: PQSRTCCallUIPreferences.localVideoMirrorPreferenceDidChangeNotification,
+            forName: CallUIPreferences.localVideoMirrorPreferenceDidChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -240,7 +240,7 @@ public final class VideoCallViewController: UICollectionViewController {
         }
 
         preferredVideoCaptureDeviceObserver = NotificationCenter.default.addObserver(
-            forName: PQSRTCCallUIPreferences.preferredVideoCaptureDeviceDidChangeNotification,
+            forName: CallUIPreferences.preferredVideoCaptureDeviceDidChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -249,7 +249,7 @@ public final class VideoCallViewController: UICollectionViewController {
         }
 
         appearanceSofteningObserver = NotificationCenter.default.addObserver(
-            forName: PQSRTCCallUIPreferences.videoAppearanceSofteningPreferenceDidChangeNotification,
+            forName: CallUIPreferences.videoAppearanceSofteningPreferenceDidChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -908,7 +908,7 @@ public final class VideoCallViewController: UICollectionViewController {
     /// what remote participants receive. Applied at preview creation and on the Settings toggle.
     private func applyAppearanceSofteningPreviewModeFromUserDefaults() {
         guard let localView = localPreviewView() else { return }
-        let softened = PQSRTCCallUIPreferences.resolvedVideoAppearanceSofteningEnabled()
+        let softened = CallUIPreferences.resolvedVideoAppearanceSofteningEnabled()
         guard localView.shouldRenderOnMetal != softened else { return }
         localView.shouldRenderOnMetal = softened
     }
@@ -3579,7 +3579,7 @@ extension VideoCallViewController: AVPictureInPictureControllerDelegate, AVPictu
     ) {
         DispatchQueue.main.async {
             NotificationCenter.default.post(
-                name: PQSRTCCallUIPreferences.pictureInPictureRestoreUserInterfaceNotification,
+                name: CallUIPreferences.pictureInPictureRestoreUserInterfaceNotification,
                 object: nil
             )
             completionHandler(true)

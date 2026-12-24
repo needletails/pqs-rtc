@@ -9,7 +9,7 @@ import DoubleRatchetKit
 /// the start must not write back a connection copy taken before the wait.
 @Suite(.serialized)
 struct StopDuringMacScreenCaptureStartTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [Call] = []
         private(set) var sfuFlags: [PacketFlag] = []
 

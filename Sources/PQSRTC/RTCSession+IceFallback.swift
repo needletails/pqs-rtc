@@ -14,7 +14,7 @@ extension RTCSession {
         connectionId.trimmingCharacters(in: .whitespacesAndNewlines).normalizedConnectionId
     }
 
-    func initialIceTransportSelection() -> RTCIceTransportSelection {
+    func initialIceTransportSelection() -> IceTransportSelection {
         switch iceTransportPolicyStrategy {
         case .all, .allThenRelay:
             return .all
@@ -28,7 +28,7 @@ extension RTCSession {
         sender: String,
         recipient: String,
         localIdentity: ConnectionLocalIdentity,
-        policyOverride: RTCIceTransportSelection?
+        policyOverride: IceTransportSelection?
     ) async {
         let connectionId = normalizedFallbackConnectionId(for: call.sharedCommunicationId)
         // Prefer explicit call-state direction when available.
@@ -63,12 +63,12 @@ extension RTCSession {
         connectionFallbackStateByConnectionId[connectionId] = existing
     }
 
-    func iceTransportSelection(for connectionId: String) -> RTCIceTransportSelection {
+    func iceTransportSelection(for connectionId: String) -> IceTransportSelection {
         let key = normalizedFallbackConnectionId(for: connectionId)
         return connectionFallbackStateByConnectionId[key]?.currentPolicy ?? initialIceTransportSelection()
     }
 
-    public func currentIceTransportSelection(for connectionId: String) -> RTCIceTransportSelection {
+    public func currentIceTransportSelection(for connectionId: String) -> IceTransportSelection {
         iceTransportSelection(for: connectionId)
     }
 
@@ -263,7 +263,7 @@ extension RTCSession {
         var updated = try await createOffer(call: call)
         let keyBundle = try await pcKeyManager.fetchCallKeyBundle()
         guard let localProps = await keyBundle.sessionIdentity.props(symmetricKey: keyBundle.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local signaling props are missing for relay retry")
+            throw RTCSessionError.invalidConfiguration("Local signaling props are missing for relay retry")
         }
 
         updated.signalingIdentityProps = localProps

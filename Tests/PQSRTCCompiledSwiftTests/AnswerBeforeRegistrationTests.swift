@@ -10,7 +10,7 @@ import Testing
 /// The media start then finds no identity for the room, and the reply has to start it.
 @Suite(.serialized)
 struct AnswerBeforeRegistrationTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [Call] = []
         private(set) var offers = 0
 

@@ -28,7 +28,7 @@ import AVFoundation
 /// Primary entry point for 1:1 and SFU group calls.
 ///
 /// `RTCSession` owns WebRTC state and call lifecycle. Your app provides the networking layer
-/// via ``RTCTransportEvents`` and routes inbound signaling/ciphertext back into the session.
+/// via ``CallTransport`` and routes inbound signaling/ciphertext back into the session.
 ///
 /// Common usage:
 ///
@@ -188,10 +188,10 @@ public actor RTCSession {
     // map to UX (banners, icons, "audio-only" prompts, etc.).
     private struct NetworkQualitySink: Sendable {
         let id: UUID
-        let continuation: AsyncStream<RTCNetworkQualityUpdate>.Continuation
+        let continuation: AsyncStream<NetworkQualityUpdate>.Continuation
     }
     private var networkQualitySinks: [NetworkQualitySink] = []
-    private var lastEmittedNetworkQualityByConnectionId: [String: RTCNetworkQuality] = [:]
+    private var lastEmittedNetworkQualityByConnectionId: [String: NetworkQuality] = [:]
     private var lastEmittedNetworkQualityUptimeNsByConnectionId: [String: UInt64] = [:]
     
     /// Inbound ICE candidates buffered per `connectionId`.
@@ -215,7 +215,7 @@ public actor RTCSession {
     public private(set) var password: String
 
     /// Controls how the session selects ICE transport policy for new outbound attempts.
-    public let iceTransportPolicyStrategy: RTCIceTransportPolicyStrategy
+    public let iceTransportPolicyStrategy: IceTransportPolicy
     
     /// Logger used for all RTCSession-related logging.
     public let logger: NeedleTailLogger
@@ -227,7 +227,7 @@ public actor RTCSession {
     public let ratchetSalt: Data
     
     /// Controls how frame-level E2EE keys are applied to the WebRTC key provider.
-    public let frameEncryptionKeyMode: RTCFrameEncryptionKeyMode
+    public let frameEncryptionKeyMode: FrameEncryptionKeyMode
     
     let enableEncryption: Bool
     
@@ -404,7 +404,7 @@ public actor RTCSession {
     // MARK: - Delegates & callbacks
     
     /// Transport delegate used to send encrypted signaling messages.
-    var delegate: RTCTransportEvents?
+    var delegate: CallTransport?
     
     /// Media delegate used for group-call/conference style track notifications.
     var mediaDelegate: RTCSessionMediaEvents?
@@ -1981,21 +1981,21 @@ public actor RTCSession {
     /// Controls sender ceilings for SFU/group call video.
     ///
     /// Default: `.standard`.
-    public private(set) var sfuVideoQualityProfile: RTCVideoQualityProfile = .standard
+    public private(set) var sfuVideoQualityProfile: VideoQualityProfile = .standard
 
     /// Updates the SFU/group-call video quality profile.
     ///
     /// It sets the most bits and pictures a second the camera may send, from the next one on.
     /// Below that the bandwidth decides.
-    public func setSfuVideoQualityProfile(_ profile: RTCVideoQualityProfile) {
+    public func setSfuVideoQualityProfile(_ profile: VideoQualityProfile) {
         sfuVideoQualityProfile = profile
     }
     // MARK: - Public configuration & delegate API
     
     /// Sets the transport delegate.
     ///
-    /// This is where the session emits outbound signaling/ciphertext via ``RTCTransportEvents``.
-    public func setDelegate(_ delegate: RTCTransportEvents) {
+    /// This is where the session emits outbound signaling/ciphertext via ``CallTransport``.
+    public func setDelegate(_ delegate: CallTransport) {
         self.delegate = delegate
     }
     
@@ -2035,10 +2035,10 @@ public actor RTCSession {
     ///
     /// The SDK emits updates only when the quality bucket changes, with a small cooldown to
     /// avoid oscillation spam.
-    public func createNetworkQualityStream() -> AsyncStream<RTCNetworkQualityUpdate> {
+    public func createNetworkQualityStream() -> AsyncStream<NetworkQualityUpdate> {
         let id = UUID()
         let logger = self.logger
-        return AsyncStream<RTCNetworkQualityUpdate>(bufferingPolicy: .bufferingNewest(10)) { continuation in
+        return AsyncStream<NetworkQualityUpdate>(bufferingPolicy: .bufferingNewest(10)) { continuation in
             networkQualitySinks.append(.init(id: id, continuation: continuation))
             continuation.onTermination = { [weak self] _ in
                 Task { [weak self] in
@@ -2057,7 +2057,7 @@ public actor RTCSession {
     /// Emits a network-quality update if the bucket changed (and cooldown allows).
     func emitNetworkQualityUpdateIfNeeded(
         connectionId: String,
-        quality: RTCNetworkQuality,
+        quality: NetworkQuality,
         availableOutgoingBitrateBps: Int?,
         availableIncomingBitrateBps: Int? = nil,
         rttMs: Int?,
@@ -2084,7 +2084,7 @@ public actor RTCSession {
         lastEmittedNetworkQualityByConnectionId[normalizedId] = quality
         lastEmittedNetworkQualityUptimeNsByConnectionId[normalizedId] = nowUptimeNs
 
-        let update = RTCNetworkQualityUpdate(
+        let update = NetworkQualityUpdate(
             connectionId: normalizedId,
             quality: quality,
             availableOutgoingBitrateBps: availableOutgoingBitrateBps,
@@ -2386,12 +2386,12 @@ public actor RTCSession {
         iceServers: [String],
         username: String,
         password: String,
-        iceTransportPolicyStrategy: RTCIceTransportPolicyStrategy = .allThenRelay(timeoutMilliseconds: 4_000),
+        iceTransportPolicyStrategy: IceTransportPolicy = .allThenRelay(timeoutMilliseconds: 4_000),
         iceDisconnectGracePeriodMs: UInt64 = 8_000,
         logger: NeedleTailLogger = NeedleTailLogger("[RTCSession]"),
         logLevel: Level = .info,
         cryptorConfig: CryptorConfiguration = .init(),
-        delegate: RTCTransportEvents?
+        delegate: CallTransport?
     ) async {
         let (notificationStream, notificationContinuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         self.peerConnectionNotificationsStream = notificationStream
@@ -2536,10 +2536,10 @@ public actor RTCSession {
     func requireTransport(
         file: StaticString = #fileID,
         line: UInt = #line
-    ) throws -> RTCTransportEvents {
+    ) throws -> CallTransport {
         guard let delegate else {
-            logger.log(level: .error, message: "RTCTransportEvents delegate not set (\(file):\(line))")
-            throw RTCErrors.invalidConfiguration("RTCTransportEvents delegate not set")
+            logger.log(level: .error, message: "CallTransport delegate not set (\(file):\(line))")
+            throw RTCSessionError.invalidConfiguration("CallTransport delegate not set")
         }
         return delegate
     }
@@ -2547,15 +2547,15 @@ public actor RTCSession {
 
     /// Frame-encryption settings for a session.
     ///
-    /// Default mode is ``RTCFrameEncryptionKeyMode/perParticipant``. Use `.none` only when
+    /// Default mode is ``FrameEncryptionKeyMode/perParticipant``. Use `.none` only when
     /// FrameCryptor should stay off. Pass this to ``init(iceServers:username:password:iceTransportPolicyStrategy:iceDisconnectGracePeriodMs:logger:logLevel:cryptorConfig:delegate:)``.
     public struct CryptorConfiguration: Sendable {
         let ratchetSalt: Data
-        let mode: RTCFrameEncryptionKeyMode
+        let mode: FrameEncryptionKeyMode
 
         public init(
             ratchetSalt: Data = "PQSRTCFrameEncryptionSalt".data(using: .utf8)!,
-            mode: RTCFrameEncryptionKeyMode = .perParticipant
+            mode: FrameEncryptionKeyMode = .perParticipant
         ) {
             self.ratchetSalt = ratchetSalt
             self.mode = mode
@@ -2676,7 +2676,7 @@ enum EncryptionErrors: Error, Sendable {
 
 
 /// Errors that can occur during RTC operations.
-public enum RTCErrors: Error, LocalizedError, Sendable {
+public enum RTCSessionError: Error, LocalizedError, Sendable {
     /// The session attempted to reconnect but failed.
     case reconnectionFailed
     /// A socket or equivalent underlying transport could not be created.
@@ -2803,19 +2803,19 @@ struct RTCDataChannelMessage: Sendable {
 ///   model multi-sender SFU calls.
 /// - `perParticipant`: Keys are set per `participantId`, enabling SFU/group calls where
 ///   each sender can have a distinct key.
-public enum RTCFrameEncryptionKeyMode: Sendable {
+public enum FrameEncryptionKeyMode: Sendable {
     case shared
     case perParticipant
     case none
 }
 
-/* SKIP @bridge */ public enum RTCIceTransportPolicyStrategy: Sendable, Equatable {
+/* SKIP @bridge */ public enum IceTransportPolicy: Sendable, Equatable {
     case all
     case relayOnly
     case allThenRelay(timeoutMilliseconds: UInt64)
 }
 
-/* SKIP @bridge */ public enum RTCIceTransportSelection: String, Sendable, Codable {
+/* SKIP @bridge */ public enum IceTransportSelection: String, Sendable, Codable {
     case all
     case relay
 }
@@ -2827,7 +2827,7 @@ struct RTCConnectionFallbackState {
     let localIdentity: ConnectionLocalIdentity
     let direction: CallStateMachine.CallDirection
     var latestCall: Call
-    var currentPolicy: RTCIceTransportSelection
+    var currentPolicy: IceTransportSelection
     var hasRetriedToRelay: Bool
     var timeoutTask: Task<Void, Never>?
 }

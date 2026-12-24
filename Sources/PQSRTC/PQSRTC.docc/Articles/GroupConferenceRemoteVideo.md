@@ -365,7 +365,7 @@ stroke) with a Compose `.border` **outside** a 1 dp `AndroidView` inset so
 the hole-punch does not erase the stroke. Do not make remotes translucent
 or `setZOrderMediaOverlay` to fake rounded video — transparent GL corners
 would show chat through the hole. 1-up stays full-bleed. Send encodings
-still follow ``RTCVideoQualityProfile``.
+still follow ``VideoQualityProfile``.
 
 ### Components
 
@@ -541,7 +541,7 @@ To be a **well-designed client** of PQSRTC group/conference video:
 
 ### Transport and session
 
-- [ ] Implement ``RTCTransportEvents`` and route SFU offers/answers/candidates without generating
+- [ ] Implement ``CallTransport`` and route SFU offers/answers/candidates without generating
       extra client offers.
 - [ ] Call ``RTCSession/createSFUIdentity`` / group join flow from <doc:Group-Calls>.
 - [ ] Distribute per-sender frame keys and call ``setFrameEncryptionKey`` with stable sender ids.

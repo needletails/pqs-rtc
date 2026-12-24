@@ -5,7 +5,7 @@ import Testing
 
 @Suite(.serialized)
 struct RTCSessionTransportRequirementTests {
-    actor TestTransportEvents: RTCTransportEvents {
+    actor TestTransportEvents: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}
         func sendCallAnswered(_ call: Call) async throws {}
@@ -29,8 +29,8 @@ struct RTCSessionTransportRequirementTests {
         do {
             _ = try await session.requireTransport()
             Issue.record("Expected requireTransport() to throw")
-        } catch let RTCErrors.invalidConfiguration(message) {
-            #expect(message == "RTCTransportEvents delegate not set")
+        } catch let RTCSessionError.invalidConfiguration(message) {
+            #expect(message == "CallTransport delegate not set")
         } catch {
             Issue.record("Unexpected error: \(error)")
         }

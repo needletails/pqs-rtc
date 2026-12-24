@@ -22,10 +22,10 @@ import Observation
 #endif
 final class RTCNetworkQualityEventObserver {
     /// Latest network-quality update, if any.
-    var latest: RTCNetworkQualityUpdate?
+    var latest: NetworkQualityUpdate?
 
     /// Convenience: latest quality bucket.
-    var quality: RTCNetworkQuality? { latest?.quality }
+    var quality: NetworkQuality? { latest?.quality }
 
     /// Whether the SDK currently believes conditions are materially poor.
     var isPoor: Bool {
@@ -41,8 +41,8 @@ final class RTCNetworkQualityEventObserver {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     // MARK: - Observation-backed stream (NudgeKit-style)
-    private(set) var latestStream: AsyncStream<RTCNetworkQualityUpdate>?
-    private var latestContinuation: AsyncStream<RTCNetworkQualityUpdate>.Continuation?
+    private(set) var latestStream: AsyncStream<NetworkQualityUpdate>?
+    private var latestContinuation: AsyncStream<NetworkQualityUpdate>.Continuation?
 
     init() {}
 
@@ -75,7 +75,7 @@ final class RTCNetworkQualityEventObserver {
     /// - install `withObservationTracking { self.latest } onChange { yield(latest) }`
     /// - then update `latest`
     /// Returns (and lazily creates) the stream that emits whenever `latest` changes.
-    func createLatestStream() -> AsyncStream<RTCNetworkQualityUpdate> {
+    func createLatestStream() -> AsyncStream<NetworkQualityUpdate> {
         if latestStream == nil {
             makeLatestStream()
         }
@@ -83,7 +83,7 @@ final class RTCNetworkQualityEventObserver {
         return latestStream!
     }
 
-    func setLatest(_ update: RTCNetworkQualityUpdate) {
+    func setLatest(_ update: NetworkQualityUpdate) {
         if latestStream == nil {
             makeLatestStream()
         }
@@ -108,7 +108,7 @@ final class RTCNetworkQualityEventObserver {
     }
 
     private func makeLatestStream() {
-        latestStream = AsyncStream<RTCNetworkQualityUpdate> { [weak self] (continuation: AsyncStream<RTCNetworkQualityUpdate>.Continuation) in
+        latestStream = AsyncStream<NetworkQualityUpdate> { [weak self] (continuation: AsyncStream<NetworkQualityUpdate>.Continuation) in
             guard let self else { return }
             self.latestContinuation = continuation
         }

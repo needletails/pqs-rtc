@@ -11,7 +11,7 @@ import DoubleRatchetKit
 /// `sendGroupCallOffer` waiting on the new processor forever.
 @Suite(.serialized)
 struct HangupDuringSfuOfferEncryptTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [Call] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}

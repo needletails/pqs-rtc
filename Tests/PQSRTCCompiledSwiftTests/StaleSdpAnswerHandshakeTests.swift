@@ -14,7 +14,7 @@ struct StaleSdpAnswerHandshakeTests {
         let handleAnswer = try sourceBody(of: "handleAnswer", in: exchange)
         #expect(handleAnswer.contains("remoteApplyResult"))
         #expect(handleAnswer.contains("guard remoteApplyResult == .applied else { return }"))
-        #expect(!handleAnswer.contains("throw RTCErrors") || handleAnswer.contains("guard remoteApplyResult == .applied else { return }"))
+        #expect(!handleAnswer.contains("throw RTCSessionError") || handleAnswer.contains("guard remoteApplyResult == .applied else { return }"))
     }
 
     private func source(_ relativePath: String) throws -> String {

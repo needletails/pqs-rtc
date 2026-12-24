@@ -21,7 +21,7 @@ enum RTCAdaptiveVideoTargets {
     /// What `cfg` allows at a bandwidth estimate, or before there is one. On a narrow path
     /// fewer pictures a second leave more bits for each.
     static func compute(
-        cfg: RTCVideoQualityProfile.AdaptiveConfig,
+        cfg: VideoQualityProfile.AdaptiveConfig,
         availableOutgoingBps: Double?
     ) -> AdaptiveVideoTargets {
         let isWide = (availableOutgoingBps ?? 0) >= Double(cfg.highFpsThresholdBps)
@@ -34,7 +34,7 @@ enum RTCAdaptiveVideoTargets {
 
 extension RTCSession {
     /// Profile-derived adaptive config for an SFU call (1:1 overlay applied when applicable).
-    func sfuAdaptiveConfig(for call: Call) -> RTCVideoQualityProfile.AdaptiveConfig {
+    func sfuAdaptiveConfig(for call: Call) -> VideoQualityProfile.AdaptiveConfig {
         sfuVideoQualityProfile.sfuAdaptiveConfig(
             oneToOneSfu: Self.isTrueOneToOneSfuRoom(call: call)
         )

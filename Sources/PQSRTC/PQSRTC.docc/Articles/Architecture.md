@@ -13,7 +13,7 @@ Keep these separate. Mixing them is the usual cause of silent or garbled SFU med
 | Frame media | FrameCryptor + KeyProvider | Participant id (`secretName`), not the room id |
 | RTP forward | SwiftSFU | Room membership; no frame keys |
 
-PQSRTC never opens sockets. ``RTCTransportEvents`` is the only outbound path.
+PQSRTC never opens sockets. ``CallTransport`` is the only outbound path.
 
 ## Call shapes
 
@@ -35,11 +35,11 @@ Personal conference rooms (`#conf-<stem>-u<owner-tag>`) keep host rights on the 
 
 - **``RTCSession``** — one per app runtime. Owns PeerConnections, CallKit audio gate, conference permission state, and control-message ingress.
 - **``RTCGroupCall``** — per-room facade (roster, events). Created by ``RTCSession/groupCallNegotiation(call:sfuRecipientId:)``. Do not treat `join()` as “media is up”; media starts after SFU registration + ``beginGroupCallMediaAfterSfuRegistrationIfNeeded(sfuRecipientId:)``.
-- **``RTCTransportEvents``** — host signaling.
+- **``CallTransport``** — host signaling.
 
 ## ICE and media
 
-Default ICE strategy is ``RTCIceTransportPolicyStrategy/allThenRelay(timeoutMilliseconds:)`` (4 seconds). TURN username/password are session constructor arguments.
+Default ICE strategy is ``IceTransportPolicy/allThenRelay(timeoutMilliseconds:)`` (4 seconds). TURN username/password are session constructor arguments.
 
 Screen share uses fixed BUNDLE mids: audio `0`, camera `1`, screen `2`. See <doc:ScreenShare>.
 

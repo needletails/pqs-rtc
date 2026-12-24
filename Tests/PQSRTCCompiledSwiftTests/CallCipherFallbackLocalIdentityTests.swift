@@ -24,7 +24,7 @@ struct CallCipherFallbackLocalIdentityTests {
         let call: Call
     }
 
-    actor CipherTransport: RTCTransportEvents {
+    actor CipherTransport: CallTransport {
         private(set) var sent: [SentCallCipher] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {

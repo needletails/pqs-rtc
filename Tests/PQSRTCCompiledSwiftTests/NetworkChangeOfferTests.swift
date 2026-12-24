@@ -9,7 +9,7 @@ import Testing
 /// the next network can be lost on the way.
 @Suite(.serialized)
 struct NetworkChangeOfferTests {
-    private actor Transport: RTCTransportEvents {
+    private actor Transport: CallTransport {
         private(set) var negotiated: [Call] = []
         private(set) var offers = 0
 

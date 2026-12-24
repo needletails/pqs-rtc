@@ -3584,7 +3584,7 @@ extension RTCSession {
     /// Creates a local video track with proper error handling and validation
     /// - Parameter connection: The connection to add the video track to
     /// - Returns: Tuple containing the video track and updated connection
-    /// - Throws: RTCErrors if creation fails
+    /// - Throws: RTCSessionError if creation fails
     func createLocalVideoTrack(with connection: RTCConnection) async throws -> (SPTVideoTrack, RTCConnection) {
         logger.log(level: .info, message: "Creating local video track for connection: \(connection.id)")
         

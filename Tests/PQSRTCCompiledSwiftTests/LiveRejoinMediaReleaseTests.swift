@@ -5,7 +5,7 @@ import Testing
 
 @Suite(.serialized)
 struct LiveRejoinMediaReleaseTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}

@@ -34,7 +34,7 @@ extension RTCSession {
                 let targets = await self.cameraTargets(for: current, availableOutgoingBps: network.availableOutgoingBitrateBps)
                 await self.applyVideoSenderTargets(targets, connection: current)
 
-                let quality: RTCNetworkQuality
+                let quality: NetworkQuality
                 if let available = network.availableOutgoingBitrateBps {
                     if available < 150_000 {
                         quality = .veryPoor

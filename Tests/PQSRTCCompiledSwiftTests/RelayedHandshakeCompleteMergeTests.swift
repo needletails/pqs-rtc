@@ -16,7 +16,7 @@ import NeedleTailLogger
 /// skips teardown, and the host never shuts the peer connection, mic and camera down.
 @Suite(.serialized)
 struct RelayedHandshakeCompleteMergeTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [(call: Call, sfuRecipientId: String)] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}

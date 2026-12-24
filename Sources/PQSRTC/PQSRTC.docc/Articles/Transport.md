@@ -2,7 +2,7 @@
 
 `PQSRTC` is transport-agnostic. The SDK never opens sockets, talks to your backend, or defines a concrete signaling protocol.
 
-Instead, you implement ``RTCTransportEvents`` and route inbound messages back into the SDK.
+Instead, you implement ``CallTransport`` and route inbound messages back into the SDK.
 
 ## Responsibilities
 
@@ -21,17 +21,17 @@ Instead, you implement ``RTCTransportEvents`` and route inbound messages back in
 - Manages PeerConnections
 - Manages frame-level encryption key provider and FrameCryptors
 
-## Outbound callbacks (`RTCTransportEvents`)
+## Outbound callbacks (`CallTransport`)
 
 Your implementation receives outbound intents from the SDK:
 
-- ``RTCTransportEvents/sendCiphertext(recipient:connectionId:ciphertext:call:)``
-- ``RTCTransportEvents/sendOneToOneMessage(_:recipient:)`` (1:1 encrypted signaling: offer/answer/candidate via `packet.flag`)
-- ``RTCTransportEvents/sendSfuMessage(_:call:)`` (SFU group-call encrypted signaling: offer/answer/candidate via `packet.flag`)
-- ``RTCTransportEvents/sendStartCall(_:)``
-- ``RTCTransportEvents/sendCallAnswered(_:)``
-- ``RTCTransportEvents/sendCallAnsweredAuxDevice(_:)``
-- ``RTCTransportEvents/didEnd(call:endState:)``
+- ``CallTransport/sendCiphertext(recipient:connectionId:ciphertext:call:)``
+- ``CallTransport/sendOneToOneMessage(_:recipient:)`` (1:1 encrypted signaling: offer/answer/candidate via `packet.flag`)
+- ``CallTransport/sendSfuMessage(_:call:)`` (SFU group-call encrypted signaling: offer/answer/candidate via `packet.flag`)
+- ``CallTransport/sendStartCall(_:)``
+- ``CallTransport/sendCallAnswered(_:)``
+- ``CallTransport/sendCallAnsweredAuxDevice(_:)``
+- ``CallTransport/didEnd(call:endState:)``
 
 A few important routing rules:
 
@@ -83,7 +83,7 @@ keys into the pairwise `call_cipher` receive path.
 
 ### 1:1 SFU call_cipher
 
-For 1:1 calls relayed through an SFU room, ``RTCTransportEvents/sendCiphertext(recipient:connectionId:ciphertext:call:)``
+For 1:1 calls relayed through an SFU room, ``CallTransport/sendCiphertext(recipient:connectionId:ciphertext:call:)``
 is also the `call_cipher` media-ratchet identity exchange.
 
 The transport contract is:

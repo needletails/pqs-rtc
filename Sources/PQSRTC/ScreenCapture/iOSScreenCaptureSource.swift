@@ -77,7 +77,7 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: Self.appGroupIdentifier
         ) else {
-            throw RTCErrors.mediaError("ReplayKit app group container unavailable for \(Self.appGroupIdentifier)")
+            throw RTCSessionError.mediaError("ReplayKit app group container unavailable for \(Self.appGroupIdentifier)")
         }
 
         removeRelayFiles(containerURL: containerURL, includingStopRequest: true)
@@ -94,7 +94,7 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
             )
         } catch {
             closeSocket(listener)
-            throw RTCErrors.mediaError("Failed to publish ReplayKit relay port/options: \(error.localizedDescription)")
+            throw RTCSessionError.mediaError("Failed to publish ReplayKit relay port/options: \(error.localizedDescription)")
         }
 
         markRelayRunning(listener: listener)
@@ -159,7 +159,7 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
     private func createListenerSocket() throws -> Int32 {
         let listener = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard listener >= 0 else {
-            throw RTCErrors.mediaError("Failed to create ReplayKit relay listener socket")
+            throw RTCSessionError.mediaError("Failed to create ReplayKit relay listener socket")
         }
 
         var reuse: Int32 = 1
@@ -178,12 +178,12 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
         }
         guard bindResult == 0 else {
             closeSocket(listener)
-            throw RTCErrors.mediaError("Failed to bind ReplayKit relay listener")
+            throw RTCSessionError.mediaError("Failed to bind ReplayKit relay listener")
         }
 
         guard Darwin.listen(listener, 1) == 0 else {
             closeSocket(listener)
-            throw RTCErrors.mediaError("Failed to listen for ReplayKit relay connection")
+            throw RTCSessionError.mediaError("Failed to listen for ReplayKit relay connection")
         }
         return listener
     }
@@ -197,7 +197,7 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
             }
         }
         guard result == 0 else {
-            throw RTCErrors.mediaError("Failed to read ReplayKit relay listener port")
+            throw RTCSessionError.mediaError("Failed to read ReplayKit relay listener port")
         }
         return UInt16(bigEndian: address.sin_port)
     }

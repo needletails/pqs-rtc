@@ -11,7 +11,7 @@ import Dispatch
 /// encrypts and sends it a second time.
 @Suite(.serialized)
 struct SignalingJobReloadDuplicateTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [(call: Call, sfuRecipientId: String)] = []
         private(set) var sfuFlags: [PacketFlag] = []
 

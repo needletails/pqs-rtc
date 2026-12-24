@@ -7,7 +7,7 @@ import Testing
 /// The host must get `.failed`, not an unanswered end state (which the peer records as missed).
 @Suite(.serialized)
 struct ConnectedCallFailureEndStateTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var endStates: [CallStateMachine.EndState] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}

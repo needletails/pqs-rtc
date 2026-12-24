@@ -427,7 +427,7 @@ actor TaskProcessor {
             // Don't remove the job - keep it in cache to retry when identity is created
             logger.log(level: .debug, message: "Job paused - identity not yet created, will retry: \(job.id)")
             return .paused
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             switch error {
             case .invalidConfiguration(let message):
                 let lower = message.lowercased()
@@ -569,7 +569,7 @@ actor TaskProcessor {
         
         // Get remote props for initiateSession (unwrap remote identity with the key it was created with)
         guard let remoteProps = await identity.props(symmetricKey: connectionSessionIdentity.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Remote props not found for roomId=\(outboundTask.roomId)")
+            throw RTCSessionError.invalidConfiguration("Remote props not found for roomId=\(outboundTask.roomId)")
         }
 
         // Diagnostic (opt-in via SFU_DEBUG_CRYPTO_WIRING): prove which identities this

@@ -7,7 +7,7 @@ import NeedleTailLogger
 
     @Suite(.serialized)
 struct RTCSessionStateHandlingTests {
-    actor TestTransportEvents: RTCTransportEvents {
+    actor TestTransportEvents: CallTransport {
         private(set) var didEndCalls: [(call: Call, endState: CallStateMachine.EndState)] = []
         private(set) var didBeginStartCall = false
         private let suspendStartCall: Bool

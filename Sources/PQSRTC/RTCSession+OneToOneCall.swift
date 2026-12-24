@@ -115,7 +115,7 @@ extension RTCSession {
         }
         
         guard let recipient = call.recipients.first else {
-            throw RTCErrors.invalidConfiguration("Answering a call with no recipients is not supported.")
+            throw RTCSessionError.invalidConfiguration("Answering a call with no recipients is not supported.")
         }
 
         // Resolve the local participant's secretName for sender-identity provisioning.

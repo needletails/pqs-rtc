@@ -5,7 +5,7 @@ import Testing
 
 @Suite(.serialized)
 struct RelayFallbackRetryTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var oneToOneFlags: [PacketFlag] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}

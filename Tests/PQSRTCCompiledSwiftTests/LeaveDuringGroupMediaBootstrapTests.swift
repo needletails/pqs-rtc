@@ -9,7 +9,7 @@ import DoubleRatchetKit
 /// get a PeerConnection with live local media for the call they already left.
 @Suite(.serialized)
 struct LeaveDuringGroupMediaBootstrapTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [Call] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}

@@ -31,7 +31,7 @@ pairwise `call_cipher` keying model into group rooms.
 
 ## API Contract
 
-Use ``RTCFrameEncryptionKeyMode/perParticipant`` for encrypted SFU group calls.
+Use ``FrameEncryptionKeyMode/perParticipant`` for encrypted SFU group calls.
 
 The host app is responsible for distributing sender keys over an encrypted application route. For
 each local group media session:
@@ -154,7 +154,7 @@ Do:
 
 ## Relation To Signaling
 
-Group SDP/ICE signaling still uses the SFU signaling ratchet and ``RTCTransportEvents/sendSfuMessage(_:call:)``.
+Group SDP/ICE signaling still uses the SFU signaling ratchet and ``CallTransport/sendSfuMessage(_:call:)``.
 That is separate from frame media keys.
 
 The host app may choose to carry sender-key envelopes over the same message flag/channel it uses

@@ -7,7 +7,7 @@
 
 import Foundation
 
-public enum PQSRTCCallUIPreferences {
+public enum CallUIPreferences {
     /// When absent in `UserDefaults`, local preview mirroring defaults to `true` (selfie-style).
     public static let localVideoMirroredUserDefaultsKey = "PQSRTC.localVideoMirrored"
 

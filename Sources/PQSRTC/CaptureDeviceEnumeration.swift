@@ -6,7 +6,7 @@
 #if os(iOS) || os(macOS)
 import AVFoundation
 
-extension PQSRTCCallUIPreferences {
+extension CallUIPreferences {
     /// Video capture devices suitable for local preview / WebRTC injection.
     public static func availableVideoCaptureDevices() -> [AVCaptureDevice] {
         let types: [AVCaptureDevice.DeviceType]

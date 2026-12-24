@@ -40,7 +40,7 @@ struct StaleRemoteAnswerGuardTests {
     }
 
 #if !os(Android)
-    actor TestTransportEvents: RTCTransportEvents {
+    actor TestTransportEvents: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}

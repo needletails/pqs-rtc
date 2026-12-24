@@ -1,5 +1,5 @@
 //
-//  RTCNetworkQualityUpdate.swift
+//  NetworkQualityUpdate.swift
 //  pqs-rtc
 //
 //  A minimal, UI-agnostic signal for "network is struggling / recovered".
@@ -11,7 +11,7 @@ import Foundation
 ///
 /// These are deliberately *not* tied to a specific UI. Consumers can map buckets to banners,
 /// icons, or adaptive UX (e.g. offer audio-only).
-public enum RTCNetworkQuality: String, Sendable, Equatable {
+public enum NetworkQuality: String, Sendable, Equatable {
     case excellent
     case good
     case fair
@@ -20,10 +20,10 @@ public enum RTCNetworkQuality: String, Sendable, Equatable {
 }
 
 /// Snapshot emitted when the SDK believes network conditions have materially changed.
-public struct RTCNetworkQualityUpdate: Sendable, Equatable {
+public struct NetworkQualityUpdate: Sendable, Equatable {
     /// Connection identifier the quality pertains to (typically `call.sharedCommunicationId`).
     public let connectionId: String
-    public let quality: RTCNetworkQuality
+    public let quality: NetworkQuality
 
     /// Selected ICE candidate pair's `availableOutgoingBitrate` (bps), if available.
     public let availableOutgoingBitrateBps: Int?
@@ -44,7 +44,7 @@ public struct RTCNetworkQualityUpdate: Sendable, Equatable {
 
     public init(
         connectionId: String,
-        quality: RTCNetworkQuality,
+        quality: NetworkQuality,
         availableOutgoingBitrateBps: Int?,
         availableIncomingBitrateBps: Int? = nil,
         rttMs: Int?,

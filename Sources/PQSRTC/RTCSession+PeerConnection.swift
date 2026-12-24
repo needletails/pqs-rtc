@@ -215,19 +215,19 @@ extension RTCSession {
     ///   - willFinishNegotiation: If `true`, defers message-key setup so the caller can complete
     ///     negotiation first.
     /// - Returns: A fully created `RTCConnection` registered with the connection manager.
-    /// - Throws: `RTCErrors` or platform-specific errors if the peer connection or media setup fails.
+    /// - Throws: `RTCSessionError` or platform-specific errors if the peer connection or media setup fails.
     func createPeerConnection(
         with call: Call,
         sender: String,
         recipient: String,
         localIdentity: ConnectionLocalIdentity,
-        policyOverride: RTCIceTransportSelection? = nil,
+        policyOverride: IceTransportSelection? = nil,
         willFinishNegotiation: Bool = false
     ) async throws -> RTCConnection {
         logger.log(level: .info, message: "Creating peer connection with id: \(call.sharedCommunicationId), hasVideo: \(call.supportsVideo)")
         // Validate input parameters
         guard !call.sharedCommunicationId.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty else {
-            throw RTCErrors.invalidConfiguration("Connection ID cannot be empty")
+            throw RTCSessionError.invalidConfiguration("Connection ID cannot be empty")
         }
         
         let localKeys = localIdentity.localKeys
@@ -276,7 +276,7 @@ extension RTCSession {
             delegate: delegateWrapper.delegate
         ) else {
             logger.log(level: .error, message: "Failed to create RTCPeerConnection")
-            throw RTCErrors.mediaError("Failed to create RTCPeerConnection")
+            throw RTCSessionError.mediaError("Failed to create RTCPeerConnection")
         }
         
         createdPeerConnection.delegate = delegateWrapper.delegate
@@ -303,14 +303,14 @@ extension RTCSession {
                 try self.configureAudioSession(supportsVideo: call.supportsVideo)
             } catch {
                 logger.log(level: .error, message: "Failed to configure audio session: \(error)")
-                throw RTCErrors.mediaError("Failed to configure audio session: \(error.localizedDescription)")
+                throw RTCSessionError.mediaError("Failed to configure audio session: \(error.localizedDescription)")
             }
         }
 #endif
         
         guard var connection else {
             logger.log(level: .error, message: "Failed to create RTCPeerConnection")
-            throw RTCErrors.mediaError("Failed to create RTCPeerConnection")
+            throw RTCSessionError.mediaError("Failed to create RTCPeerConnection")
         }
         
         // Add connection to manager BEFORE adding tracks to ensure notifications work
@@ -625,7 +625,7 @@ extension RTCSession {
     /// Adds video to a stream with proper error handling
     /// - Parameter connection: The connection to add video to
     /// - Returns: Updated connection with video track
-    /// - Throws: RTCErrors if video addition fails
+    /// - Throws: RTCSessionError if video addition fails
     func addVideoToStream(with connection: RTCConnection) async throws -> RTCConnection {
         logger.log(level: .info, message: "Adding video to stream for connection: \(connection.id)")
         
@@ -683,12 +683,12 @@ extension RTCSession {
             
             logger.log(level: .info, message: "Successfully added video to stream for connection: \(connection.id)")
             return updatedConnection
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             logger.log(level: .error, message: "Failed to add video to stream: \(error.localizedDescription)")
             throw error
         } catch {
             logger.log(level: .error, message: "Unexpected error adding video to stream: \(error)")
-            throw RTCErrors.mediaError("Failed to add video to stream: \(error.localizedDescription)")
+            throw RTCSessionError.mediaError("Failed to add video to stream: \(error.localizedDescription)")
         }
     }
     

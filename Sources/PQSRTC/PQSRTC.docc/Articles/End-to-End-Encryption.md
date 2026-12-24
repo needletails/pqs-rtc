@@ -16,20 +16,20 @@ With frame-level E2EE:
 - Frames are decrypted only on receiving devices that have the correct media keys.
 - SFUs and TURN servers forward encrypted frames but cannot decrypt.
 
-## Key application model: `RTCFrameEncryptionKeyMode`
+## Key application model: `FrameEncryptionKeyMode`
 
 The SDK supports three ways to apply media keys:
 
-- ``RTCFrameEncryptionKeyMode/shared``
+- ``FrameEncryptionKeyMode/shared``
   - One shared key ring.
   - Simplest configuration.
   - Best suited for 1:1 calls.
 
-- ``RTCFrameEncryptionKeyMode/perParticipant``
+- ``FrameEncryptionKeyMode/perParticipant``
   - Keys are applied per `participantId`.
   - Required for SFU group calls, where multiple senders’ frames are interleaved.
 
-- ``RTCFrameEncryptionKeyMode/none``
+- ``FrameEncryptionKeyMode/none``
   - FrameCryptor disabled. Use only when you intentionally send unencrypted media.
 
 ## The critical rule: participant IDs must match

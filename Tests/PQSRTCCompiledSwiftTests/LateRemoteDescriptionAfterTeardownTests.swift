@@ -39,7 +39,7 @@ private final class HeldPeerConnection: RTCPeerConnection, @unchecked Sendable {
 /// next call's early ICE candidates are applied before that call's own remote description.
 @Suite(.serialized)
 struct LateRemoteDescriptionAfterTeardownTests {
-    actor TestTransportEvents: RTCTransportEvents {
+    actor TestTransportEvents: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}
@@ -123,7 +123,7 @@ struct LateRemoteDescriptionAfterTeardownTests {
         do {
             _ = try await lateOffer.value
             Issue.record("the offer of a hung-up call was answered")
-        } catch RTCErrors.connectionNotFound {
+        } catch RTCSessionError.connectionNotFound {
         } catch {
             Issue.record("expected connectionNotFound, got \(error)")
         }
@@ -171,7 +171,7 @@ struct LateRemoteDescriptionAfterTeardownTests {
         #expect(helper.contains("=== connection.peerConnection"))
         for handler in ["handleOffer", "handleRenegotiationOffer"] {
             let body = try SourceContract.sourceBody(of: handler, in: exchange)
-            #expect(body.components(separatedBy: "guard remoteApplyResult == .applied else { throw RTCErrors.connectionNotFound }").count - 1 == 1)
+            #expect(body.components(separatedBy: "guard remoteApplyResult == .applied else { throw RTCSessionError.connectionNotFound }").count - 1 == 1)
         }
     }
 }

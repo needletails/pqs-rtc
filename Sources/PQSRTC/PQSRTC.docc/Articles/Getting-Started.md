@@ -19,13 +19,13 @@ You need:
 
 ## 1) Implement the transport
 
-Your app implements ``RTCTransportEvents``. These are outbound intents from the SDK.
+Your app implements ``CallTransport``. These are outbound intents from the SDK.
 
 ```swift
 import Foundation
 import PQSRTC
 
-struct MyTransport: RTCTransportEvents {
+struct MyTransport: CallTransport {
   func sendStartCall(_ call: Call) async throws {
     // 1:1: start_call so the callee can receive VoIP / incoming UI.
   }
@@ -74,11 +74,11 @@ let session = await RTCSession(
 
 ### Choosing `CryptorConfiguration.mode`
 
-- ``RTCFrameEncryptionKeyMode/perParticipant`` — required for SFU group/conference E2EE; also fine for 1:1.
-- ``RTCFrameEncryptionKeyMode/shared`` — simplest 1:1 key ring.
-- ``RTCFrameEncryptionKeyMode/none`` — FrameCryptor off (debugging or non-E2EE media).
+- ``FrameEncryptionKeyMode/perParticipant`` — required for SFU group/conference E2EE; also fine for 1:1.
+- ``FrameEncryptionKeyMode/shared`` — simplest 1:1 key ring.
+- ``FrameEncryptionKeyMode/none`` — FrameCryptor off (debugging or non-E2EE media).
 
-ICE defaults to ``RTCIceTransportPolicyStrategy/allThenRelay(timeoutMilliseconds:)`` (4 seconds). Pass TURN REST username/password when your backend issues them.
+ICE defaults to ``IceTransportPolicy/allThenRelay(timeoutMilliseconds:)`` (4 seconds). Pass TURN REST username/password when your backend issues them.
 
 On iOS inbound SFU, call ``RTCSession/setRequiresExternalAudioActivation(_:)`` before answering and ``RTCSession/markExternalAudioActivationComplete()`` from CallKit `didActivate`. See <doc:HostAppCallKitAndSFU>.
 

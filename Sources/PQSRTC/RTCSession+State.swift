@@ -137,7 +137,7 @@ extension RTCSession {
                 if let delegate {
                     try? await delegate.didEnd(call: currentCall, endState: endState)
                 } else {
-                    logger.log(level: .warning, message: "RTCTransportEvents delegate not set; cannot send didEnd for call \(currentCall.sharedCommunicationId)")
+                    logger.log(level: .warning, message: "CallTransport delegate not set; cannot send didEnd for call \(currentCall.sharedCommunicationId)")
                 }
                 await finishEndConnection(currentCall: currentCall)
             case CallStateMachine.State.callAnsweredAuxDevice(let currentCall):

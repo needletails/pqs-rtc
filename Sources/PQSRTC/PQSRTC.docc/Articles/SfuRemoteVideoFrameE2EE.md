@@ -1,6 +1,6 @@
 # Remote video and per-participant frame E2EE on the SFU
 
-When **frame-level E2EE** is enabled (``RTCFrameEncryptionKeyMode/perParticipant``) on a **server SFU** call, remote **video** (and audio) can appear to work at the WebRTC layer—ICE connected, receivers and tracks present—while **no frames decrypt** or the pipeline **never shows picture**. This article documents the **identity and labeling rules** PQSRTC enforces so receiver **FrameCryptor** instances use the same participant ids as receive-key provisioning and the remote sender's local sender slot.
+When **frame-level E2EE** is enabled (``FrameEncryptionKeyMode/perParticipant``) on a **server SFU** call, remote **video** (and audio) can appear to work at the WebRTC layer—ICE connected, receivers and tracks present—while **no frames decrypt** or the pipeline **never shows picture**. This article documents the **identity and labeling rules** PQSRTC enforces so receiver **FrameCryptor** instances use the same participant ids as receive-key provisioning and the remote sender's local sender slot.
 
 > **Scope:** This is the **client SDK** contract. SwiftSFU forwards RTP; it does not pick frame keys. Regressions here are usually either:
 > - **E2EE id mismatch** (this article's primary focus), or
@@ -103,4 +103,4 @@ For **group / SFU** connections in per-participant mode, the receiver binding us
 - <doc:GroupSfuFrameE2EE>
 - <doc:SFUSignalingOverview>
 - <doc:HostAppCallKitAndSFU> (audio session ordering; separate from frame keys but same calls)
-- ``RTCFrameEncryptionKeyMode``
+- ``FrameEncryptionKeyMode``

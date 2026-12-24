@@ -1,5 +1,5 @@
 //
-//  RTCVideoQualityProfile.swift
+//  VideoQualityProfile.swift
 //  pqs-rtc
 //
 //  SFU/group-call video quality presets.
@@ -13,7 +13,7 @@ import Foundation
 /// - These are **sender-side ceilings**; SwiftRTC's congestion control adapts below them, the
 ///   size of the pictures included.
 /// - `swift-sfu` does not transcode; selecting a higher profile allows higher quality on good uplink.
-public enum RTCVideoQualityProfile: Sendable, Equatable {
+public enum VideoQualityProfile: Sendable, Equatable {
     /// Lowest data use; favors continuity over detail on weak networks.
     case low
     /// Balanced defaults suitable for most networks (good quality, robust on poor uplink).
@@ -24,7 +24,7 @@ public enum RTCVideoQualityProfile: Sendable, Equatable {
     case highest
 }
 
-extension RTCVideoQualityProfile {
+extension VideoQualityProfile {
     struct AdaptiveConfig: Sendable {
         /// Maximum bitrate cap applied (allows high quality on strong uplink).
         let maxBitrateBps: Int
@@ -111,7 +111,7 @@ extension RTCVideoQualityProfile {
     }
 }
 
-extension RTCVideoQualityProfile.AdaptiveConfig {
+extension VideoQualityProfile.AdaptiveConfig {
     /// Elevated ceilings for ephemeral 2-person SFU calls (camera 1:1 routed through the SFU).
     fileprivate func elevatedForOneToOneSfu() -> Self {
 #if os(iOS)
@@ -140,7 +140,7 @@ extension RTCVideoQualityProfile.AdaptiveConfig {
 }
 
 #if os(iOS)
-extension RTCVideoQualityProfile.AdaptiveConfig {
+extension VideoQualityProfile.AdaptiveConfig {
     func adjustedForThermalState(_ state: ProcessInfo.ThermalState) -> Self {
         switch state {
         case .nominal:

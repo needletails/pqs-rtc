@@ -5,7 +5,7 @@
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://www.swift.org/documentation/articles/swift-sdk-for-android-getting-started.html)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Client-side WebRTC for Nudge: 1:1 calls, SFU group/conference calls, and optional frame-level E2EE. The SDK is transport-agnostic. Your app implements ``RTCTransportEvents`` and owns signaling. For NeedleTails production, that control plane is Nudge Server + [SwiftSFU](https://github.com/needletails/swift-sfu).
+Client-side WebRTC for Nudge: 1:1 calls, SFU group/conference calls, and optional frame-level E2EE. The SDK is transport-agnostic. Your app implements ``CallTransport`` and owns signaling. For NeedleTails production, that control plane is Nudge Server + [SwiftSFU](https://github.com/needletails/swift-sfu).
 
 Android uses the same Swift sources via [Skip](https://skip.tools). Package.swift platforms are iOS 26+ and macOS 26+. Calls run on SwiftRTC on every platform. The host app sets the Android min SDK.
 
@@ -48,7 +48,7 @@ Single catalog: [`Sources/PQSRTC/PQSRTC.docc/`](Sources/PQSRTC/PQSRTC.docc/). In
 | --- | --- |
 | [Getting Started](Sources/PQSRTC/PQSRTC.docc/Articles/Getting-Started.md) | First integration |
 | [Architecture](Sources/PQSRTC/PQSRTC.docc/Articles/Architecture.md) | 1:1 vs group vs conference planes |
-| [Transport](Sources/PQSRTC/PQSRTC.docc/Articles/Transport.md) | `RTCTransportEvents` routing |
+| [Transport](Sources/PQSRTC/PQSRTC.docc/Articles/Transport.md) | `CallTransport` routing |
 | [Connecting to Servers](Sources/PQSRTC/PQSRTC.docc/Articles/Connecting-to-Servers.md) | Signaling, TURN, SwiftSFU |
 | [One-to-One Calls](Sources/PQSRTC/PQSRTC.docc/Articles/One-to-One-Calls.md) | Direct or SFU-relayed 1:1 |
 | [Group Calls](Sources/PQSRTC/PQSRTC.docc/Articles/Group-Calls.md) | SFU join, roster, control messages |

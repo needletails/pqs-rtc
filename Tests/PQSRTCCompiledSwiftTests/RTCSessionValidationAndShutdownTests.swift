@@ -25,17 +25,17 @@ struct RTCSessionValidationAndShutdownTests {
             delegate: nil
         )
 
-        var thrownRTCError: RTCErrors?
+        var thrownRTCError: RTCSessionError?
         do {
             try await session.createCryptoPeerConnection(with: call)
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             thrownRTCError = error
         } catch {
             throw error
         }
 
         // Missing remote identity props should fail fast.
-        #expect(thrownRTCError != nil, "Expected an RTCErrors but got \(String(describing: thrownRTCError))")
+        #expect(thrownRTCError != nil, "Expected an RTCSessionError but got \(String(describing: thrownRTCError))")
 
         await session.shutdown(with: nil)
     }
@@ -78,7 +78,7 @@ struct RTCSessionValidationAndShutdownTests {
         do {
             _ = try await session.keyManager.fetchCallKeyBundle()
             Issue.record("Expected fetchCallKeyBundle() to throw after shutdown")
-        } catch is RTCErrors {
+        } catch is RTCSessionError {
             // Expected: shutdown clears the local call key bundle.
         } catch {
             Issue.record("Unexpected error after shutdown: \(error)")

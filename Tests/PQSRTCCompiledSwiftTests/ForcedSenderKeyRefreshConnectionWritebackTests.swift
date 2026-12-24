@@ -24,7 +24,7 @@ struct ForcedSenderKeyRefreshConnectionWritebackTests {
         let call: Call
     }
 
-    actor CipherTransport: RTCTransportEvents {
+    actor CipherTransport: CallTransport {
         private(set) var sent: [SentCallCipher] = []
         private var duringSend: (@Sendable (Int) async -> Void)?
 

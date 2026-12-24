@@ -13,7 +13,7 @@ import NeedleTailLogger
 /// not outlive the call: it defers every later SFU offer in the same room.
 @Suite(.serialized)
 struct HangupDuringSfuRenegotiationAnswerTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}

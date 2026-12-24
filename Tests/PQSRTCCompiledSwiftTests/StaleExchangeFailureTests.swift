@@ -11,7 +11,7 @@ import NeedleTailLogger
 /// ~10 s for its remote description). That late failure must not fail or tear down the new call.
 @Suite(.serialized)
 struct StaleExchangeFailureTests {
-    actor TestTransportEvents: RTCTransportEvents {
+    actor TestTransportEvents: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}

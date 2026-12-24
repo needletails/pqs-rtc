@@ -9,7 +9,7 @@ import Dispatch
 
 @Suite(.serialized)
 struct EndToEndGroupCallFlowTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var negotiated: [(call: Call, sfuRecipientId: String)] = []
         private(set) var sfuMessages: [(packet: RatchetMessagePacket, call: Call)] = []
 
@@ -376,7 +376,7 @@ struct EndToEndGroupCallFlowTests {
 
     /// Transport whose SFU sends never complete (until cancelled), simulating a congested
     /// uplink / stalled websocket write. Records attempts so ordering can be asserted.
-    actor BlockingSfuTransport: RTCTransportEvents {
+    actor BlockingSfuTransport: CallTransport {
         private(set) var negotiated: [(call: Call, sfuRecipientId: String)] = []
         private(set) var sendAttempts = 0
         private var blockedContinuations: [CheckedContinuation<Void, Error>] = []

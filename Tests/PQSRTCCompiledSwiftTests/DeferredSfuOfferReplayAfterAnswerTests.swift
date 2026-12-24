@@ -23,7 +23,7 @@ extension RTCSession {
 /// replayed, and the SFU's new media (for example a new member) never arrives.
 @Suite(.serialized)
 struct DeferredSfuOfferReplayAfterAnswerTests {
-    actor TestTransportEvents: RTCTransportEvents {
+    actor TestTransportEvents: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}
@@ -97,7 +97,7 @@ struct DeferredSfuOfferReplayAfterAnswerTests {
         try await sfuPeer.setLocalDescription(sfuOffer)
 
         // Glare: the SFU offer arrives first and is stashed.
-        await #expect(throws: RTCErrors.self) {
+        await #expect(throws: RTCSessionError.self) {
             try await session.completeSfuRenegotiationOfferHandling(
                 sdp: try SessionDescription(fromRTC: sfuOffer),
                 call: call

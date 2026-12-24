@@ -224,7 +224,7 @@ extension RTCSession {
                 level: .warning,
                 message: "Ignoring duplicate screen share start while another start is in flight existing=\(existingInFlight) requested=\(normalizedId)"
             )
-            throw RTCErrors.mediaError("Screen share is already starting.")
+            throw RTCSessionError.mediaError("Screen share is already starting.")
         }
         screenShareStartInFlightConnectionIds.insert(normalizedId)
         defer {
@@ -232,7 +232,7 @@ extension RTCSession {
         }
 
         guard var connection = await connectionManager.findConnection(with: normalizedId) else {
-            throw RTCErrors.connectionNotFound
+            throw RTCSessionError.connectionNotFound
         }
 
         let permissions = conferencePermissions
@@ -245,7 +245,7 @@ extension RTCSession {
                 level: .warning,
                 message: "Screen share denied by conference permissions role=\(permissions.localRole.rawValue) participants=\(permissions.participantRoles.count)"
             )
-            throw RTCErrors.permissionDenied("Screen sharing requires Presenter role or higher")
+            throw RTCSessionError.permissionDenied("Screen sharing requires Presenter role or higher")
         }
 
         try await enforceExclusiveScreenShareBeforeStarting(connectionId: normalizedId, connection: connection)
@@ -265,7 +265,7 @@ extension RTCSession {
 #if os(Android)
         logger.log(level: .info, message: "Adding Android screen share track")
         guard androidMediaProjectionPermission.readResultCode() != nil else {
-            throw RTCErrors.mediaError("MediaProjection result not set. Call setAndroidMediaProjectionResult before starting screen share.")
+            throw RTCSessionError.mediaError("MediaProjection result not set. Call setAndroidMediaProjectionResult before starting screen share.")
         }
         let metrics = AndroidScreenShareCaptureMetrics.compute(optimizeForVideo: options.optimizeForVideo)
         let captureGeneration = beginPlatformScreenCaptureGeneration()
@@ -306,7 +306,7 @@ extension RTCSession {
         }
 #elseif !os(Android)
         guard !options.shareSystemAudio || Self.supportsScreenShareSystemAudioEgress else {
-            throw RTCErrors.mediaError(
+            throw RTCSessionError.mediaError(
                 "Sharing device audio is not available in this WebRTC build. Start screen sharing without Share system audio."
             )
         }
@@ -761,7 +761,7 @@ extension RTCSession {
         var updated = try await createOffer(call: call)
         let keyBundle = try await pcKeyManager.fetchCallKeyBundle()
         guard let localProps = await keyBundle.sessionIdentity.props(symmetricKey: keyBundle.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local signaling props are missing for screen-share renegotiation")
+            throw RTCSessionError.invalidConfiguration("Local signaling props are missing for screen-share renegotiation")
         }
 
         updated.signalingIdentityProps = localProps
@@ -1073,7 +1073,7 @@ extension RTCSession {
         }
         #elseif os(iOS)
         guard case .appScreen = target else {
-            throw RTCErrors.mediaError("iOS screen sharing requires the ReplayKit broadcast target")
+            throw RTCSessionError.mediaError("iOS screen sharing requires the ReplayKit broadcast target")
         }
         let captureGeneration = beginPlatformScreenCaptureGeneration()
         let connectionId = connection.id
@@ -1111,7 +1111,7 @@ extension RTCSession {
         guard var updatedConnection = await connectionManager.findConnection(with: connection.id),
               isCurrentPlatformScreenCaptureGeneration(captureGeneration) else {
             await stopPlatformScreenCapture(captureSource)
-            throw RTCErrors.mediaError("Screen share stopped before capture started.")
+            throw RTCSessionError.mediaError("Screen share stopped before capture started.")
         }
         updatedConnection.localScreenTrack = screenTrack
         updatedConnection.screenCaptureWrapper = RTCVideoCaptureWrapper(delegate: videoSource)
@@ -1222,7 +1222,7 @@ extension RTCSession {
                 connection: connection
             )
             guard didStop else {
-                throw RTCErrors.mediaError("Waiting for \(participantId) to stop screen sharing. Try again in a moment.")
+                throw RTCSessionError.mediaError("Waiting for \(participantId) to stop screen sharing. Try again in a moment.")
             }
             let transportStable = await waitForInboundTransportStable(
                 connectionId: connectionId,

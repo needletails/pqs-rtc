@@ -5,7 +5,7 @@ FrameCryptors for encrypted 1:1 calls relayed through an SFU room.
 
 Read this before changing:
 
-- ``RTCTransportEvents/sendCiphertext(recipient:connectionId:ciphertext:call:)``
+- ``CallTransport/sendCiphertext(recipient:connectionId:ciphertext:call:)``
 - `RTCSession+RTCCipherTransport.swift`
 - `RTCSession+PeerNotificationsHandler.swift`
 - ``Call/frameIdentityProps`` or ``Call/signalingIdentityProps`` transport behavior
@@ -43,7 +43,7 @@ messages can decrypt; it does not prove media frames can decrypt.
 
 ## Host transport contract
 
-When PQSRTC calls ``RTCTransportEvents/sendCiphertext(recipient:connectionId:ciphertext:call:)``,
+When PQSRTC calls ``CallTransport/sendCiphertext(recipient:connectionId:ciphertext:call:)``,
 the host app must deliver exactly these fields to the remote `receiveCiphertext` path:
 
 - `recipient`: app-level peer routing id, normally the peer `secretName`
@@ -233,6 +233,6 @@ When changing this area, update or add tests for:
 - `RTCSession+PeerNotificationsHandler.swift`: receiver FrameCryptor participant id binding
 - `RTCSession+Exchange.swift`: post-cipher signaling payloads without duplicate offers
 - `KeyManager.swift`: recipient identity replacement while preserving ciphertext
-- ``RTCTransportEvents/sendCiphertext(recipient:connectionId:ciphertext:call:)``
+- ``CallTransport/sendCiphertext(recipient:connectionId:ciphertext:call:)``
 - ``Call/frameIdentityProps``
 - ``Call/signalingIdentityProps``

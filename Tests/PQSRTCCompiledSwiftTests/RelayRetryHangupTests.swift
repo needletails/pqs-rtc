@@ -24,7 +24,7 @@ private final class HeldQueue: @unchecked Sendable {
 
 @Suite(.serialized)
 struct RelayRetryHangupTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var oneToOneFlags: [PacketFlag] = []
 
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}

@@ -386,7 +386,7 @@ extension RTCSession {
     ) async throws {
         let normalizedId = sfuRecipientId.normalizedConnectionId
         guard let group = groupCalls[normalizedId] else {
-            throw RTCErrors.missingGroupCall
+            throw RTCSessionError.missingGroupCall
         }
         let owner = await group.currentCall
         if !CallTeardownOwnershipPolicy.shouldApplyGroupLeave(
@@ -470,7 +470,7 @@ extension RTCSession {
         let connId = call.sharedCommunicationId.normalizedConnectionId
         let senderDeviceId = call.sender.deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let deviceId = UUID(uuidString: senderDeviceId) else {
-            throw RTCErrors.invalidConfiguration("Invalid SFU sender deviceId: \(senderDeviceId)")
+            throw RTCSessionError.invalidConfiguration("Invalid SFU sender deviceId: \(senderDeviceId)")
         }
 
         // Signaling ratchet (SDP/ICE over SFU): `pcKeyManager` + `TaskProcessor`.
@@ -795,7 +795,7 @@ extension RTCSession {
                 sender: mediaCall.sender.secretName,
                 recipient: recipientRoute,
                 localIdentity: frameLocalIdentity)
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             if case .invalidConfiguration(let message) = error {
                 let lower = message.lowercased()
                 if lower.contains("missing connection identity") || lower.contains("missing local connection identity") {
@@ -957,7 +957,7 @@ extension RTCSession {
     func handleParticpants(_ packet: RatchetMessagePacket) async throws {
         // Get call from groupCalls
         guard let group = groupCall(forSfuIdentity: packet.sfuIdentity) else {
-            throw RTCErrors.missingGroupCall
+            throw RTCSessionError.missingGroupCall
         }
         let call = await group.currentCall
         
@@ -974,7 +974,7 @@ extension RTCSession {
     func handleParticpant(_ packet: RatchetMessagePacket) async throws {
         // Get call from groupCalls
         guard let group = groupCall(forSfuIdentity: packet.sfuIdentity) else {
-            throw RTCErrors.missingGroupCall
+            throw RTCSessionError.missingGroupCall
         }
         let call = await group.currentCall
         
@@ -996,7 +996,7 @@ extension RTCSession {
             try await requireTransport().sendSfuMessage(packet, call: call)
         } else {
             guard let recipient = call.recipients.first else {
-                throw RTCErrors.invalidConfiguration("Recipient not set for one-on-one call")
+                throw RTCSessionError.invalidConfiguration("Recipient not set for one-on-one call")
             }
             try await requireTransport().sendOneToOneMessage(packet, recipient: recipient)
         }
@@ -1027,13 +1027,13 @@ extension RTCSession {
             }
             let sdp = try BinaryDecoder().decode(SessionDescription.self, from: metadata)
             guard let group = groupCall(forSfuIdentity: packet.sfuIdentity) else {
-                throw RTCErrors.missingGroupCall
+                throw RTCSessionError.missingGroupCall
             }
             let call = await group.currentCall
             do {
                 try await completeSfuRenegotiationOfferHandling(sdp: sdp, call: call)
                 logger.log(level: .info, message: "Handled SFU renegotiation offer for group call: \(packet.sfuIdentity)")
-            } catch RTCErrors.deferredSfuRenegotiationOffer {
+            } catch RTCSessionError.deferredSfuRenegotiationOffer {
                 logger.log(
                     level: .info,
                     message: "Queued inbound SFU renegotiation offer for later processing connId=\(call.sharedCommunicationId)"
@@ -1042,7 +1042,7 @@ extension RTCSession {
         case .participants:
             let participants: [RTCGroupCall.Participant] = try BinaryDecoder().decode([RTCGroupCall.Participant].self, from: plaintext)
             guard let group = groupCall(forSfuIdentity: packet.sfuIdentity) else {
-                throw RTCErrors.missingGroupCall
+                throw RTCSessionError.missingGroupCall
             }
             await group.updateParticipants(participants)
 #if !os(Android)
@@ -1051,7 +1051,7 @@ extension RTCSession {
         case .participantDemuxId:
             let participant: RTCGroupCall.Participant = try BinaryDecoder().decode(RTCGroupCall.Participant.self, from: plaintext)
             guard let group = groupCall(forSfuIdentity: packet.sfuIdentity) else {
-                throw RTCErrors.missingGroupCall
+                throw RTCSessionError.missingGroupCall
             }
             await group.setDemuxId(participant.demuxId, for: participant.id)
         case .handshakeComplete:

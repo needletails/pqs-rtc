@@ -829,7 +829,7 @@ fileprivate final class AndroidVideoCallResources {
         self._client = session.androidMedia
         self.controller = AndroidVideoCallController(session: session)
         self.localCaptureView = AndroidCaptureViewFactory.createPreviewCaptureView(client: session.androidMedia)
-        self.localCaptureView.setMirror(PQSRTCCallUIPreferences.resolvedLocalVideoMirroredEnabled())
+        self.localCaptureView.setMirror(CallUIPreferences.resolvedLocalVideoMirroredEnabled())
         self.remoteCaptureViews = Self.makeRemoteCaptureViews(client: session.androidMedia, count: remoteCount)
     }
 

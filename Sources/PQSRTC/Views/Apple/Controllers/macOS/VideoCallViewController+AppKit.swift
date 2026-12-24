@@ -194,7 +194,7 @@ public final class VideoCallViewController: NSViewController {
         self.configureDataSource()
 
         localVideoMirrorObserver = NotificationCenter.default.addObserver(
-            forName: PQSRTCCallUIPreferences.localVideoMirrorPreferenceDidChangeNotification,
+            forName: CallUIPreferences.localVideoMirrorPreferenceDidChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -203,7 +203,7 @@ public final class VideoCallViewController: NSViewController {
         }
 
         preferredVideoCaptureDeviceObserver = NotificationCenter.default.addObserver(
-            forName: PQSRTCCallUIPreferences.preferredVideoCaptureDeviceDidChangeNotification,
+            forName: CallUIPreferences.preferredVideoCaptureDeviceDidChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in

@@ -8,7 +8,7 @@ import Testing
 /// reused room id, must report from scratch.
 @Suite(.serialized)
 struct NextCallEventDedupeTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         func sendCiphertext(recipient: String, connectionId: String, ciphertext: Data, call: Call) async throws {}
         func sendSfuMessage(_ packet: RatchetMessagePacket, call: Call) async throws {}
         func sendStartCall(_ call: Call) async throws {}
@@ -92,7 +92,7 @@ struct NextCallEventDedupeTests {
         return try Call(sharedCommunicationId: conversation, sender: alice, recipients: [bob])
     }
 
-    private func emit(_ session: RTCSession, connectionId: String, quality: RTCNetworkQuality, atSeconds: UInt64) async {
+    private func emit(_ session: RTCSession, connectionId: String, quality: NetworkQuality, atSeconds: UInt64) async {
         await session.emitNetworkQualityUpdateIfNeeded(
             connectionId: connectionId,
             quality: quality,

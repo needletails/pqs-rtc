@@ -129,12 +129,12 @@ extension RTCSession {
         }
 
         guard let meta = updated.metadata, !meta.isEmpty else {
-            throw RTCErrors.invalidConfiguration("Missing SDP metadata for SFU post-cipher offer refresh")
+            throw RTCSessionError.invalidConfiguration("Missing SDP metadata for SFU post-cipher offer refresh")
         }
 
         let keyBundle = try await pcKeyManager.fetchCallKeyBundle()
         guard let localProps = await keyBundle.sessionIdentity.props(symmetricKey: keyBundle.symmetricKey) else {
-            throw RTCErrors.invalidConfiguration("Local Props are missing")
+            throw RTCSessionError.invalidConfiguration("Local Props are missing")
         }
         updated.signalingIdentityProps = localProps
         return updated
@@ -148,7 +148,7 @@ extension RTCSession {
     func applyInboundSfuPostCipherHandshakeMerge(resolved: Call, sfuIdentity: String) async throws {
         let normRoom = sfuIdentity.normalizedConnectionId
         guard let group = groupCall(forSfuIdentity: normRoom) else {
-            throw RTCErrors.missingGroupCall
+            throw RTCSessionError.missingGroupCall
         }
         func mergingIdentityProps(into call: Call) -> Call {
             var call = call
@@ -186,7 +186,7 @@ extension RTCSession {
 
     /// Applies an inbound SDP offer (1:1) and generates/sends an SDP answer.
     ///
-    /// This calls ``RTCTransportEvents/sendOneToOneAnswer(_:call:)`` and begins ICE candidate sending.
+    /// This calls ``CallTransport/sendOneToOneAnswer(_:call:)`` and begins ICE candidate sending.
     public func handleOffer(
         call: Call,
         sdp: SessionDescription,
@@ -211,7 +211,7 @@ extension RTCSession {
                                     sdp: modified),
                             call: call)
 #endif
-        guard remoteApplyResult == .applied else { throw RTCErrors.connectionNotFound }
+        guard remoteApplyResult == .applied else { throw RTCSessionError.connectionNotFound }
 
         let processedCall = try await createAnswer(call: call)
 
@@ -264,7 +264,7 @@ extension RTCSession {
                 level: .info,
                 message: "Deferring inbound SFU offer until local screen-share answer settles connId=\(renegotiationNormId)"
             )
-            throw RTCErrors.deferredSfuRenegotiationOffer(renegotiationNormId)
+            throw RTCSessionError.deferredSfuRenegotiationOffer(renegotiationNormId)
         }
 #if !os(Android)
         if sdp.type == .offer,
@@ -279,7 +279,7 @@ extension RTCSession {
                         level: .info,
                         message: "Deferring inbound SFU renegotiation offer while local screen-share offer is in flight connId=\(renegotiationNormId)"
                     )
-                    throw RTCErrors.deferredSfuRenegotiationOffer(renegotiationNormId)
+                    throw RTCSessionError.deferredSfuRenegotiationOffer(renegotiationNormId)
                 }
                 if Self.isTrueOneToOneSfuRoom(call: call) || isGroupCallConnection(connection.id) {
                     let hadStoppedLocalScreenShare = connection.localScreenTrack == nil
@@ -314,7 +314,7 @@ extension RTCSession {
                     level: .info,
                     message: "Deferring SFU placeholder screen relay offer (duplicate camera/screen SSRC) connId=\(renegotiationNormId)"
                 )
-                throw RTCErrors.deferredSfuRenegotiationOffer(renegotiationNormId)
+                throw RTCSessionError.deferredSfuRenegotiationOffer(renegotiationNormId)
             }
         }
         sfuRenegotiationReceiverCryptorRebindDeferredConnectionIds.insert(renegotiationNormId)
@@ -351,7 +351,7 @@ extension RTCSession {
                                 RTCSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
                             call: call)
 #endif
-        guard remoteApplyResult == .applied else { throw RTCErrors.connectionNotFound }
+        guard remoteApplyResult == .applied else { throw RTCSessionError.connectionNotFound }
 #if !os(Android)
         if let connection = await connectionManager.findConnection(with: call.sharedCommunicationId),
            connection.localScreenTrack != nil {
@@ -449,7 +449,7 @@ extension RTCSession {
 #endif
         do {
             try await completeSfuRenegotiationOfferHandling(sdp: pending.0, call: pending.1)
-        } catch RTCErrors.deferredSfuRenegotiationOffer {
+        } catch RTCSessionError.deferredSfuRenegotiationOffer {
             pendingDeferredSfuRenegotiationOffers[normId] = pending
         } catch {
             logger.log(
@@ -470,7 +470,7 @@ extension RTCSession {
                 level: .info,
                 message: "Deferring duplicate SFU renegotiation offer while prior answer is in flight connId=\(normId)"
             )
-            throw RTCErrors.deferredSfuRenegotiationOffer(normId)
+            throw RTCSessionError.deferredSfuRenegotiationOffer(normId)
         }
         sfuRenegotiationInFlightConnectionIds.insert(normId)
         noteSfuGroupRenegotiationSettlementStarted(connectionId: normId)
@@ -1021,7 +1021,7 @@ extension RTCSession {
     ///   - call: The call to create an offer for
     ///   - hasVideo: Whether the call supports video
     /// - Returns: BSON document containing the offer
-    /// - Throws: SDPHandlerError or RTCErrors if creation fails
+    /// - Throws: SDPHandlerError or RTCSessionError if creation fails
     func createOffer(call: Call, iceRestart: Bool = false) async throws -> Call {
         do {
 
@@ -1047,7 +1047,7 @@ extension RTCSession {
             }
 
             guard let connection else {
-                throw RTCErrors.connectionNotFound
+                throw RTCSessionError.connectionNotFound
             }
             var sdp: SessionDescription
 #if os(Android)
@@ -1110,21 +1110,21 @@ extension RTCSession {
             logger.log(level: .error, message: "SDP offer creation failed: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: inferredCallDirection(for: call), error: error)
             throw error
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             logger.log(level: .error, message: "RTC error during offer creation: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: inferredCallDirection(for: call), error: error)
             throw error
         } catch {
             logger.log(level: .error, message: "Unexpected error during offer creation: \(error)")
             await failCallAfterExchangeError(call, direction: inferredCallDirection(for: call), error: error)
-            throw RTCErrors.mediaError("Offer creation failed: \(error.localizedDescription)")
+            throw RTCSessionError.mediaError("Offer creation failed: \(error.localizedDescription)")
         }
     }
 
     /// Creates an SDP answer for a call with proper error handling and validation
     /// - Parameter call: The call to create an answer for
     /// - Returns: Call with SDP in metadata
-    /// - Throws: SDPHandlerError or RTCErrors if creation fails
+    /// - Throws: SDPHandlerError or RTCSessionError if creation fails
     func createAnswer(call: Call) async throws -> Call {
 
         logger.log(level: .info, message: "Creating answer for call: \(call.sharedCommunicationId)")
@@ -1156,7 +1156,7 @@ extension RTCSession {
                 logger.log(level: .debug, message: "Found connection for call: \(call)")
             } else {
                 logger.log(level: .error, message: "No connection found for call: \(call)")
-                throw RTCErrors.connectionNotFound
+                throw RTCSessionError.connectionNotFound
             }
 
             var sdp: SessionDescription
@@ -1259,14 +1259,14 @@ extension RTCSession {
             logger.log(level: .error, message: "SDP answer creation failed: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
             throw error
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             logger.log(level: .error, message: "RTC error during answer creation: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
             throw error
         } catch {
             logger.log(level: .error, message: "Unexpected error during answer creation: \(error)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
-            throw RTCErrors.mediaError("Answer creation failed: \(error.localizedDescription)")
+            throw RTCSessionError.mediaError("Answer creation failed: \(error.localizedDescription)")
         }
     }
 
@@ -1318,7 +1318,7 @@ extension RTCSession {
     ///   - call: The call to set the SDP for
     /// - Returns: `.dropped` for a stale answer (see `isStaleRemoteAnswer`) or a connection torn
     ///   down meanwhile (see `recordRemoteDescriptionApplied`), else `.applied`
-    /// - Throws: SDPHandlerError or RTCErrors if setting fails
+    /// - Throws: SDPHandlerError or RTCSessionError if setting fails
 #if os(Android)
     @discardableResult
     func setRemote(
@@ -1333,7 +1333,7 @@ extension RTCSession {
         do {
 
             guard let connection = await connectionManager.findConnection(with: call.sharedCommunicationId) else {
-                throw RTCErrors.invalidConfiguration("Connection must be created before setting remote SDP.")
+                throw RTCSessionError.invalidConfiguration("Connection must be created before setting remote SDP.")
             }
 
             let isAnswer = sdp.type == .answer
@@ -1373,14 +1373,14 @@ extension RTCSession {
             logger.log(level: .error, message: "Failed to set remote SDP: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
             throw error
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             logger.log(level: .error, message: "RTC error setting remote SDP: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
             throw error
         } catch {
             logger.log(level: .error, message: "Unexpected error setting remote SDP: \(error)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
-            throw RTCErrors.mediaError("Failed to set remote SDP: \(error.localizedDescription)")
+            throw RTCSessionError.mediaError("Failed to set remote SDP: \(error.localizedDescription)")
         }
     }
 #endif
@@ -1408,7 +1408,7 @@ extension RTCSession {
         do {
 
             guard let connection = await connectionManager.findConnection(with: call.sharedCommunicationId) else {
-                throw RTCErrors.invalidConfiguration("Connection must be created before setting remote SDP.")
+                throw RTCSessionError.invalidConfiguration("Connection must be created before setting remote SDP.")
             }
 
             if isStaleRemoteAnswer(isAnswer: sdp.type == .answer, connection: connection, call: call) {
@@ -1458,7 +1458,7 @@ extension RTCSession {
             logger.log(level: .error, message: "Failed to set remote SDP: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
             throw error
-        } catch let error as RTCErrors {
+        } catch let error as RTCSessionError {
             logger.log(level: .error, message: "RTC error setting remote SDP: \(error.localizedDescription)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
             throw error
@@ -1472,7 +1472,7 @@ extension RTCSession {
             }
             logger.log(level: .error, message: "Unexpected error setting remote SDP: \(error)")
             await failCallAfterExchangeError(call, direction: .inbound(call.supportsVideo ? .video : .voice), error: error)
-            throw RTCErrors.mediaError("Failed to set remote SDP: \(error.localizedDescription)")
+            throw RTCSessionError.mediaError("Failed to set remote SDP: \(error.localizedDescription)")
         }
     }
 
@@ -1614,14 +1614,14 @@ extension RTCSession {
     func resolveProperRecipient(call: Call) throws -> Call {
         var call = call
         guard let sessionParticipant else {
-            throw RTCErrors.invalidConfiguration("Session Participant not set")
+            throw RTCSessionError.invalidConfiguration("Session Participant not set")
         }
         if call.sender.secretName == sessionParticipant.secretName {
             call.sender.deviceId = sessionParticipant.deviceId
         } else {
             let copiedSender = call.sender
             guard let recipient = call.recipients.first else {
-                throw RTCErrors.invalidConfiguration("Received offer without a recipient in call")
+                throw RTCSessionError.invalidConfiguration("Received offer without a recipient in call")
             }
             call.recipients = [copiedSender]
             call.sender = recipient

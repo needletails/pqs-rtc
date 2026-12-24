@@ -1151,22 +1151,22 @@ extension RTCSession {
                 let targets = await self.cameraTargets(for: current, availableOutgoingBps: availableOutgoingBps)
                 await self.applyVideoSenderTargets(targets, connection: current)
 
-                func bucketByBitrate(_ bps: Double) -> RTCNetworkQuality {
+                func bucketByBitrate(_ bps: Double) -> NetworkQuality {
                     if bps < 150_000 { return .veryPoor }
                     if bps < 300_000 { return .poor }
                     if bps < 700_000 { return .fair }
                     if bps < 1_500_000 { return .good }
                     return .excellent
                 }
-                func bucketByRtt(_ seconds: Double) -> RTCNetworkQuality {
+                func bucketByRtt(_ seconds: Double) -> NetworkQuality {
                     if seconds >= 1.0 { return .veryPoor }
                     if seconds >= 0.70 { return .poor }
                     if seconds >= 0.35 { return .fair }
                     if seconds >= 0.20 { return .good }
                     return .excellent
                 }
-                func worse(_ a: RTCNetworkQuality, _ b: RTCNetworkQuality) -> RTCNetworkQuality {
-                    func rank(_ q: RTCNetworkQuality) -> Int {
+                func worse(_ a: NetworkQuality, _ b: NetworkQuality) -> NetworkQuality {
+                    func rank(_ q: NetworkQuality) -> Int {
                         switch q {
                         case .excellent: return 0
                         case .good: return 1
@@ -1215,9 +1215,9 @@ extension RTCSession {
 
 #if os(iOS)
     func thermalAdjustedAdaptiveVideoConfig(
-        _ baseConfig: RTCVideoQualityProfile.AdaptiveConfig,
+        _ baseConfig: VideoQualityProfile.AdaptiveConfig,
         connectionId: String
-    ) -> RTCVideoQualityProfile.AdaptiveConfig {
+    ) -> VideoQualityProfile.AdaptiveConfig {
         let thermalState = ProcessInfo.processInfo.thermalState
         let label = String(describing: thermalState)
         if adaptiveVideoThermalStateByConnectionId[connectionId] != label {

@@ -333,21 +333,21 @@ actor PreviewViewRender: RendererDelegate {
     }
 
     nonisolated private static func resolvedPreferredVideoCaptureDeviceUID() -> String? {
-        let key = PQSRTCCallUIPreferences.preferredVideoCaptureDeviceUIDKey
+        let key = CallUIPreferences.preferredVideoCaptureDeviceUIDKey
         guard let raw = UserDefaults.standard.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty
         else { return nil }
         return raw
     }
 
-    /// Picks the camera for capture: explicit UID from ``PQSRTCCallUIPreferences/preferredVideoCaptureDeviceUIDKey`` if valid, otherwise the first discovered device.
+    /// Picks the camera for capture: explicit UID from ``CallUIPreferences/preferredVideoCaptureDeviceUIDKey`` if valid, otherwise the first discovered device.
     nonisolated static func resolvePreferredVideoCaptureDevice() -> AVCaptureDevice? {
         if let uid = resolvedPreferredVideoCaptureDeviceUID(),
            let device = AVCaptureDevice(uniqueID: uid),
            device.hasMediaType(.video) {
             return device
         }
-        let devices = PQSRTCCallUIPreferences.availableVideoCaptureDevices()
+        let devices = CallUIPreferences.availableVideoCaptureDevices()
 #if os(iOS)
         return devices.first(where: { $0.position == .front }) ?? devices.first
 #else
@@ -355,7 +355,7 @@ actor PreviewViewRender: RendererDelegate {
 #endif
     }
 
-    /// Hot-swaps the active video input to match ``PQSRTCCallUIPreferences/preferredVideoCaptureDeviceUIDKey`` (no-op if the session is not running yet).
+    /// Hot-swaps the active video input to match ``CallUIPreferences/preferredVideoCaptureDeviceUIDKey`` (no-op if the session is not running yet).
     func applyPreferredVideoCaptureDeviceFromUserDefaults() async {
         guard let session, session.isRunning else { return }
         session.beginConfiguration()
@@ -411,7 +411,7 @@ actor PreviewViewRender: RendererDelegate {
     /// on the back. What is sent stays as the camera sees it: mirrored, others read text backwards.
     func applyLocalVideoMirroringFromUserDefaults() async {
         let camera = session?.inputs.lazy.compactMap { ($0 as? AVCaptureDeviceInput)?.device }.first
-        let mirrored = PQSRTCCallUIPreferences.resolvedLocalVideoMirroredEnabled() && camera?.position != .back
+        let mirrored = CallUIPreferences.resolvedLocalVideoMirroredEnabled() && camera?.position != .back
         let view = delegate
         await MainActor.run {
             if let connection = layer.connection { applyManualVideoMirroring(mirrored, to: connection) }
@@ -769,7 +769,7 @@ actor PreviewViewRender: RendererDelegate {
             guard let session else { return }
 
             var capturePixelBuffer = pixelBuffer
-            if PQSRTCCallUIPreferences.resolvedVideoAppearanceSofteningEnabled() {
+            if CallUIPreferences.resolvedVideoAppearanceSofteningEnabled() {
                 do {
                     capturePixelBuffer = try await metalProcessor.applyAppearanceSoftening(to: pixelBuffer)
                 } catch {

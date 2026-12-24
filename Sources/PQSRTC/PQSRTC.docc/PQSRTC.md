@@ -6,7 +6,7 @@ Client-side WebRTC for 1:1 and SFU group/conference calls, with optional frame-l
 
 `PQSRTC` is transport-agnostic. The SDK owns WebRTC state; the host owns how messages move.
 
-- Provide signaling via ``RTCTransportEvents``.
+- Provide signaling via ``CallTransport``.
 - Own PeerConnections and call lifecycle in ``RTCSession`` (`async` init).
 - Join SFU rooms with ``RTCSession/groupCallNegotiation(call:sfuRecipientId:)``.
 - Apply inbound SFU packets with ``RTCSession/handleControlMessage(_:)``.
@@ -64,7 +64,7 @@ derive group media keys from pairwise `call_cipher`.
 - ``RTCSession``
 - ``RTCSession/CryptorConfiguration``
 - ``RTCGroupCall``
-- ``RTCTransportEvents``
+- ``CallTransport``
 - ``RTCSessionMediaEvents``
 - ``DataChannelLink``
 
@@ -77,7 +77,7 @@ derive group media keys from pairwise `call_cipher`.
 
 ### E2EE
 
-- ``RTCFrameEncryptionKeyMode``
+- ``FrameEncryptionKeyMode``
 - ``RatchetMessagePacket``
 - ``PacketFlag``
 

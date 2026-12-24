@@ -2440,7 +2440,7 @@ enum AndroidRendererLayoutPolicy {
     /// Camera2 output on the TextureView: 90°, undersized, still skippy.
     /// Camera TextureBuffer fanout + shared-EGL is the local PiP path.
     /// I420+EGL still skipped at 30/0/30 (Device3 13:16). Send encodings still
-    /// follow ``RTCVideoQualityProfile``.
+    /// follow ``VideoQualityProfile``.
     static var androidLocalCameraCaptureFps: Int { 30 }
 
     /// Local overlay fans TextureBuffer when softening is off. When Settings

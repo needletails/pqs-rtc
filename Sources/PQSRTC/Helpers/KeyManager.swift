@@ -137,7 +137,7 @@ public actor KeyManager: SessionIdentityDelegate {
     // MARK: - CallKeyBundleStore
     public func fetchCallKeyBundle() throws -> ConnectionLocalIdentity {
         guard let connectionIdentity = connectionLocalIdentity else {
-            throw RTCErrors.invalidConfiguration("Missing local connection identity")
+            throw RTCSessionError.invalidConfiguration("Missing local connection identity")
         }
         return connectionIdentity
     }
@@ -157,7 +157,7 @@ public actor KeyManager: SessionIdentityDelegate {
             }
         }
 
-        throw RTCErrors.invalidConfiguration("Missing connection identity for ID: \(trimmed)")
+        throw RTCSessionError.invalidConfiguration("Missing connection identity for ID: \(trimmed)")
     }
 
     public func fetchConnectionIdentity(_ id: UUID) -> ConnectionSessionIdentity? {
@@ -241,7 +241,7 @@ public actor KeyManager: SessionIdentityDelegate {
         // stems derive a stable UUID payload for ratchet compatibility.
         let normalizedConnectionId = normalizedSessionConnectionId(connectionId)
         guard !normalizedConnectionId.isEmpty else {
-            throw RTCErrors.invalidConfiguration("Invalid empty connectionId")
+            throw RTCSessionError.invalidConfiguration("Invalid empty connectionId")
         }
         let sessionId = normalizedConnectionId.stableUUIDConnectionId
         let sessionIdentity: SessionIdentity
@@ -295,7 +295,7 @@ public actor KeyManager: SessionIdentityDelegate {
         // Match sender identity derivation for all supported wrappers.
         let normalizedConnectionId = normalizedSessionConnectionId(connectionId)
         guard !normalizedConnectionId.isEmpty else {
-            throw RTCErrors.invalidConfiguration("Invalid empty connectionId")
+            throw RTCSessionError.invalidConfiguration("Invalid empty connectionId")
         }
         let sessionId = normalizedConnectionId.stableUUIDConnectionId
         let lookupKeys = identityLookupKeys(for: connectionId)
@@ -345,7 +345,7 @@ public actor KeyManager: SessionIdentityDelegate {
     ) async throws -> ConnectionSessionIdentity {
         let normalizedRoomId = normalizedSessionConnectionId(roomId)
         guard !normalizedRoomId.isEmpty else {
-            throw RTCErrors.invalidConfiguration("Invalid empty roomId")
+            throw RTCSessionError.invalidConfiguration("Invalid empty roomId")
         }
 
         let compositeConnectionId = "\(normalizedRoomId)|\(deviceId.uuidString)"

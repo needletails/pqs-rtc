@@ -89,7 +89,7 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
         switch target {
         case .entireScreen(let displayID):
             guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
-                throw RTCErrors.mediaError("Display \(displayID) not found")
+                throw RTCSessionError.mediaError("Display \(displayID) not found")
             }
             let ownBundleID = Bundle.main.bundleIdentifier ?? ""
             let excludedWindows = content.windows.filter { $0.owningApplication?.bundleIdentifier == ownBundleID }
@@ -97,15 +97,15 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
 
         case .window(let windowID, _):
             guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
-                throw RTCErrors.mediaError("Window \(windowID) not found")
+                throw RTCSessionError.mediaError("Window \(windowID) not found")
             }
             guard Self.isShareableApplicationWindow(window) else {
-                throw RTCErrors.mediaError("Window \(windowID) is not a shareable application window")
+                throw RTCSessionError.mediaError("Window \(windowID) is not a shareable application window")
             }
             filter = SCContentFilter(desktopIndependentWindow: window)
 
         default:
-            throw RTCErrors.mediaError("MacScreenCaptureSource only supports macOS targets")
+            throw RTCSessionError.mediaError("MacScreenCaptureSource only supports macOS targets")
         }
 
         let config = SCStreamConfiguration()

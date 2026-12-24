@@ -10,7 +10,7 @@ import DoubleRatchetKit
 /// rejected by WebRTC, and the offer failure path ends the call.
 @Suite(.serialized)
 struct ScreenShareDuringSfuRenegotiationTests {
-    actor Transport: RTCTransportEvents {
+    actor Transport: CallTransport {
         private(set) var sfuFlags: [PacketFlag] = []
         private(set) var negotiated: [Call] = []
         private(set) var endedCount = 0

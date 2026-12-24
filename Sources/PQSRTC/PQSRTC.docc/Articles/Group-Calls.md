@@ -2,7 +2,7 @@
 
 PQSRTC supports **SFU-style group calls**: one `RTCPeerConnection` to the SFU, multiple inbound tracks under Unified Plan, and optional frame-level E2EE.
 
-The SDK is transport-agnostic. Your app provides ``RTCTransportEvents``. NeedleTails production SFU is SwiftSFU — see <doc:Connecting-to-Servers>.
+The SDK is transport-agnostic. Your app provides ``CallTransport``. NeedleTails production SFU is SwiftSFU — see <doc:Connecting-to-Servers>.
 
 ## Concepts
 
@@ -30,7 +30,7 @@ Override with ``RTCSession/setRemoteParticipantIdResolver(_:)`` if your SFU uses
 
 ### 1) Transport
 
-Implement ``RTCTransportEvents`` (`sendSfuMessage`, `sendCiphertext` for 1:1 only, lifecycle callbacks). See <doc:Getting-Started>.
+Implement ``CallTransport`` (`sendSfuMessage`, `sendCiphertext` for 1:1 only, lifecycle callbacks). See <doc:Getting-Started>.
 
 ### 2) Session
 
@@ -54,7 +54,7 @@ try await session.groupCallNegotiation(call: call, sfuRecipientId: roomId)
 
 There is also `join(sender:participants:sfuRecipientId:)` as a compatibility wrapper that builds the ``Call`` for you.
 
-After the SFU acknowledges registration and identity props exist, the session creates the PeerConnection and sends an encrypted offer through ``RTCTransportEvents/sendSfuMessage(_:call:)`` (`packet.flag == .offer`).
+After the SFU acknowledges registration and identity props exist, the session creates the PeerConnection and sends an encrypted offer through ``CallTransport/sendSfuMessage(_:call:)`` (`packet.flag == .offer`).
 
 ### 4) Feed SFU signaling into the session
 

@@ -513,7 +513,7 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
             // iOS normally shows the raw AVCaptureVideoPreviewLayer. When appearance softening is
             // enabled, render the processed frames on Metal instead so the self-view matches the
             // video remote participants receive.
-            shouldRenderOnMetal = PQSRTCCallUIPreferences.resolvedVideoAppearanceSofteningEnabled()
+            shouldRenderOnMetal = CallUIPreferences.resolvedVideoAppearanceSofteningEnabled()
             #else
             shouldRenderOnMetal = true
             #endif

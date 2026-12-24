@@ -38,7 +38,7 @@ Your signaling service is responsible for:
 - Publishing roster updates (for group calls).
 - (Optional E2EE) transporting encrypted 1:1 `call_cipher` messages and SFU group sender-key envelopes.
 
-PQSRTC stays transport-agnostic. You provide an implementation of ``RTCTransportEvents`` and decide how to send these messages (WebSocket, HTTP+polling, gRPC, etc.).
+PQSRTC stays transport-agnostic. You provide an implementation of ``CallTransport`` and decide how to send these messages (WebSocket, HTTP+polling, gRPC, etc.).
 
 ### Minimum message types
 
@@ -74,7 +74,7 @@ At minimum you typically need:
    - ICE server list (STUN/TURN URLs and optional TURN credentials)
    - current participant roster
 3) Client creates ``RTCSession`` and calls ``RTCSession/groupCallNegotiation(call:sfuRecipientId:)``.
-4) After SFU registration, media bootstrap triggers ``RTCTransportEvents/sendSfuMessage(_:call:)`` (`packet.flag == .offer`).
+4) After SFU registration, media bootstrap triggers ``CallTransport/sendSfuMessage(_:call:)`` (`packet.flag == .offer`).
 5) Backend forwards offer to SFU, receives SFU answer, forwards answer back to client.
 6) Backend relays ICE candidates between client and SFU.
 7) Backend publishes roster updates as participants join/leave.
