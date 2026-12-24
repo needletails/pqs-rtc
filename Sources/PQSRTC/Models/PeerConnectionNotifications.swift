@@ -26,7 +26,7 @@ import Foundation
 ///
 /// Most applications will observe these via the session’s notification stream and then
 /// react at a higher level (e.g. update UI, route candidates over your transport).
-public enum PeerConnectionNotifications: Sendable {
+enum PeerConnectionNotifications: Sendable {
     /// ICE gathering state changed for a given connection.
     ///
     /// - Parameters:

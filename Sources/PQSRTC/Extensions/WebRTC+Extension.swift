@@ -21,19 +21,19 @@
 ///
 /// This type provides a stable string `description` across Apple WebRTC and Skip/Android builds,
 /// which simplifies logging, comparisons, and tests.
-public struct SPTIceConnectionState: Sendable, CustomStringConvertible {
+struct SPTIceConnectionState: Sendable, CustomStringConvertible {
 
     
     /// The underlying WebRTC state value (Apple platforms only).
-    public let _state: RTCIceConnectionState
+    let _state: RTCIceConnectionState
     
     /// Creates a wrapper around an Apple WebRTC ICE connection state.
-    public init(state: RTCIceConnectionState) {
+    init(state: RTCIceConnectionState) {
         self._state = state
     }
     
     /// A stable string representation of the ICE connection state.
-    public var description: String {
+    var description: String {
         switch _state {
         case .new:
             return "new"
@@ -98,19 +98,19 @@ public struct SPTIceConnectionState: Sendable, CustomStringConvertible {
 ///
 /// The SDK primarily uses the string `description` for consistent logging and state mapping
 /// across Apple WebRTC and Skip/Android builds.
-public struct SPTSignalingState: Sendable, CustomStringConvertible {
+struct SPTSignalingState: Sendable, CustomStringConvertible {
 
     
     /// The underlying WebRTC state value (Apple platforms only).
-    public let _state: RTCSignalingState
+    let _state: RTCSignalingState
     
     /// Creates a wrapper around an Apple WebRTC signaling state.
-    public init(state: RTCSignalingState) {
+    init(state: RTCSignalingState) {
         self._state = state
     }
     
     /// A stable string representation of the signaling state.
-    public var description: String {
+    var description: String {
         switch _state {
         case .stable:
             return "stable"
@@ -163,19 +163,19 @@ public struct SPTSignalingState: Sendable, CustomStringConvertible {
 ///
 /// Exposes a stable string `description` for logging and state comparisons across Apple WebRTC and
 /// Skip/Android builds.
-public struct SPTIceGatheringState: Sendable, CustomStringConvertible {
+struct SPTIceGatheringState: Sendable, CustomStringConvertible {
 
     
     /// The underlying WebRTC state value (Apple platforms only).
-    public let _state: RTCIceGatheringState
+    let _state: RTCIceGatheringState
     
     /// Creates a wrapper around an Apple WebRTC ICE gathering state.
-    public init(state: RTCIceGatheringState) {
+    init(state: RTCIceGatheringState) {
         self._state = state
     }
     
     /// A stable string representation of the ICE gathering state.
-    public var description: String {
+    var description: String {
         switch _state {
         case .new:
             return "new"
@@ -213,19 +213,19 @@ public struct SPTIceGatheringState: Sendable, CustomStringConvertible {
 ///
 /// This is primarily used for reporting `RTCDataChannel` lifecycle transitions in a
 /// platform-neutral way.
-public struct SPTDataChannelState: Sendable, CustomStringConvertible {
+struct SPTDataChannelState: Sendable, CustomStringConvertible {
 
     
     /// The underlying WebRTC state value (Apple platforms only).
-    public let _state: RTCDataChannelState
+    let _state: RTCDataChannelState
     
     /// Creates a wrapper around an Apple WebRTC data channel state.
-    public init(state: RTCDataChannelState) {
+    init(state: RTCDataChannelState) {
         self._state = state
     }
     
     /// A stable string representation of the data channel state.
-    public var description: String {
+    var description: String {
         switch _state {
         case .connecting:
             return "connecting"
@@ -268,19 +268,19 @@ public struct SPTDataChannelState: Sendable, CustomStringConvertible {
 ///
 /// The SDK uses this to surface connection lifecycle changes with a stable `description`, which
 /// simplifies platform-neutral logging and state handling.
-public struct SPTPeerConnectionState: Sendable, CustomStringConvertible {
+struct SPTPeerConnectionState: Sendable, CustomStringConvertible {
 
     
     /// The underlying WebRTC state value (Apple platforms only).
-    public let _state: RTCPeerConnectionState
+    let _state: RTCPeerConnectionState
     
     /// Creates a wrapper around an Apple WebRTC peer-connection state.
-    public init(state: RTCPeerConnectionState) {
+    init(state: RTCPeerConnectionState) {
         self._state = state
     }
     
     /// A stable string representation of the peer-connection state.
-    public var description: String {
+    var description: String {
         switch _state {
         case .new:
             return "new"

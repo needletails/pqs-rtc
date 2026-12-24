@@ -15,7 +15,7 @@ import NeedleTailLogger
 ///
 /// The delegate also tracks opened data channels by label so call logic can retrieve and reuse
 /// them.
-public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate, @unchecked Sendable {
+final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate, @unchecked Sendable {
     
     private let connectionId: String
     private let lock = NSLock()
@@ -47,7 +47,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
     /// Stops the notification stream for this delegate.
     ///
     /// This should be invoked during connection/session teardown.
-    public func shutdown() async {
+    func shutdown() async {
         lock.withLock { [weak self] in
             guard let self else { return }
             isShutdown = true
@@ -58,7 +58,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -69,7 +69,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -83,7 +83,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -94,7 +94,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -105,7 +105,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
     }
 
     // Unified Plan: invoked when a new remote receiver/track is added.
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -118,7 +118,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -128,7 +128,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {
+    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -138,7 +138,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -149,7 +149,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -159,7 +159,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -170,7 +170,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -180,7 +180,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -192,7 +192,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+    func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -222,7 +222,7 @@ public final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDeleg
         }
     }
     
-    public func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+    func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }

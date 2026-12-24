@@ -27,7 +27,7 @@ import FoundationEssentials
 ///
 /// This is a small internal state machine used while establishing per-connection frame
 /// encryption parameters (e.g., setting sender/receiver keys) before media can be decrypted.
-/* SKIP @bridge */ public enum CipherNegotiationState: Sendable {
+/* SKIP @bridge */ enum CipherNegotiationState: Sendable {
     /// Initial state; key negotiation has not started.
     case waiting
     /// Local sender key has been set/announced.
@@ -42,10 +42,10 @@ import FoundationEssentials
 ///
 /// `RTCSession` stores one `RTCConnection` per active peer (1:1) or per SFU endpoint
 /// (group calls), and uses it to manage tracks, data channels, and frame cryptors.
-/* SKIP @bridge */ public struct RTCConnection: TaskObjectProtocol {
+/* SKIP @bridge */ struct RTCConnection: TaskObjectProtocol {
     // Shared properties for both platforms
     /// Stable identifier for this connection (used for routing/correlation).
-    public let id: String
+    let id: String
     let delegateWrapper: RTCPeerConnectionDelegateWrapper
     let sender: String
     let recipient: String
@@ -58,12 +58,12 @@ import FoundationEssentials
     /// Semantic alias: the local participant identity for this connection.
     ///
     /// Note: Historically this SDK stored the local id in `sender`.
-    public var localParticipantId: String { sender }
+    var localParticipantId: String { sender }
 
     /// Semantic alias: the remote participant identity for this connection.
     ///
     /// Note: Historically this SDK stored the remote id in `recipient`.
-    public var remoteParticipantId: String { recipient }
+    var remoteParticipantId: String { recipient }
     
     /// Current cipher negotiation state for this connection.
     private(set) var cipherNegotiationState: CipherNegotiationState = .waiting
@@ -92,25 +92,25 @@ import FoundationEssentials
     
     // Platform-specific properties
 #if os(Android)
-    public let peerConnection: RTCPeerConnection
-    public var localVideoTrack: RTCVideoTrack?
-    public var localScreenTrack: RTCVideoTrack?
-    public var remoteVideoTrack: RTCVideoTrack?
-    public var remoteScreenTrack: RTCVideoTrack?
+    let peerConnection: RTCPeerConnection
+    var localVideoTrack: RTCVideoTrack?
+    var localScreenTrack: RTCVideoTrack?
+    var remoteVideoTrack: RTCVideoTrack?
+    var remoteScreenTrack: RTCVideoTrack?
 
     /// Group-call support (SFU / conference): multiple remote participants on a single PeerConnection.
-    public var remoteVideoTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    var remoteVideoTracksByParticipantId: [String: RTCVideoTrack] = [:]
     /// Last resolved SFU camera track ids keyed by stable participant id.
     /// Android WebRTC wrappers can briefly lose `trackIdIfAvailable` during SFU renegotiation.
     var androidRemoteCameraResolvedTrackIdsByParticipantId: [String: String] = [:]
     /// Last resolved SFU camera mids keyed by stable participant id.
     var androidRemoteCameraResolvedMidsByParticipantId: [String: String] = [:]
-    public var remoteAudioTracksByParticipantId: [String: RTCAudioTrack] = [:]
+    var remoteAudioTracksByParticipantId: [String: RTCAudioTrack] = [:]
     /// Last resolved SFU audio track ids keyed by stable participant id.
     /// Android WebRTC wrappers can lose `trackIdIfAvailable` during SFU renegotiation.
     var androidRemoteAudioResolvedTrackIdsByParticipantId: [String: String] = [:]
     /// Screen share tracks received from remote participants, keyed by participant ID.
-    public var remoteScreenTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    var remoteScreenTracksByParticipantId: [String: RTCVideoTrack] = [:]
     /// Participants whose remote screen-share mapping was cleared during SDP reconcile and
     /// should not be rediscovered from stale WebRTC receivers until SFU readvertises them.
     var suppressedRemoteScreenShareParticipantIds: Set<String> = []
@@ -118,14 +118,14 @@ import FoundationEssentials
     /// Used to clear stale UUID relay mappings once SFU renegotiation completes.
     var remoteScreenShareStopRequestedParticipantKeys: Set<String> = []
 #elseif !os(Android)
-    public let peerConnection: RTCPeerConnection
+    let peerConnection: RTCPeerConnection
     internal var rtcVideoCaptureWrapper: RTCVideoCaptureWrapper?
     internal var screenCaptureWrapper: RTCVideoCaptureWrapper?
-    public var localVideoTrack: RTCVideoTrack?
-    public var localScreenTrack: RTCVideoTrack?
+    var localVideoTrack: RTCVideoTrack?
+    var localScreenTrack: RTCVideoTrack?
     /// Local mic publish track (Apple). Stored so mute can target the same object WebRTC captures from when `RTCRtpSender.track` is nil or swapped during negotiation.
-    public var localAudioTrack: RTCAudioTrack?
-    public var remoteVideoTrack: RTCVideoTrack?
+    var localAudioTrack: RTCAudioTrack?
+    var remoteVideoTrack: RTCVideoTrack?
     /// Extra sinks (e.g. PiP) attached via ``RTCSession/addAuxiliaryRemoteVideoRenderer``; kept on the connection so SFU renegotiation can move them to a replaced inbound track.
     var auxiliaryRemoteVideoRenderers: [RTCVideoRenderWrapper] = []
     var dataChannels: [String: RTCDataChannel] = [:]
@@ -135,10 +135,10 @@ import FoundationEssentials
     /// The SDK maps stable sender `participantId` -> track/cryptor. Apple receivers can appear first
     /// under UUID-like SFU placeholders, so `RTCSession` later reconciles these maps from SDP `msid`
     /// lines before binding receiver FrameCryptors.
-    public var remoteVideoTracksByParticipantId: [String: RTCVideoTrack] = [:]
-    public var remoteAudioTracksByParticipantId: [String: RTCAudioTrack] = [:]
+    var remoteVideoTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    var remoteAudioTracksByParticipantId: [String: RTCAudioTrack] = [:]
     /// Screen share tracks received from remote participants, keyed by participant ID.
-    public var remoteScreenTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    var remoteScreenTracksByParticipantId: [String: RTCVideoTrack] = [:]
     /// Participants whose remote screen-share mapping was cleared during SDP reconcile and
     /// should not be rediscovered from stale WebRTC receivers until SFU readvertises them.
     var suppressedRemoteScreenShareParticipantIds: Set<String> = []

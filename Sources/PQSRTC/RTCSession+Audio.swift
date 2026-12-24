@@ -450,35 +450,38 @@ extension RTCSession {
 }
 
 #if os(iOS)
-extension RTCSession: RTCAudioDelegate {}
+extension RTCSession {
+    /// Sets the call's audio category before CallKit answers.
+    ///
+    /// CallKit activates the audio, so this never does.
+    public static func prepareAudioCategoryForAnswer(hasVideo: Bool) throws {
+        let audioSession = RTCAudioSession.sharedInstance()
+        audioSession.lockForConfiguration()
+        defer { audioSession.unlockForConfiguration() }
 
-/// Audio-session control hooks used by the SDK on iOS.
-///
-/// This delegate exists to isolate platform audio-session management from the rest of the
-/// call/session state machine. The SDK’s default implementation is provided by `RTCSession`.
-///
-/// - Important: This protocol is compiled only on iOS.
-public protocol RTCAudioDelegate: AnyObject, Sendable {
-    /// Configures the underlying `AVAudioSession` for VoIP usage.
-    func configureAudioSession() throws
+        audioSession.useManualAudio = true
+        let mode: AVAudioSession.Mode = hasVideo ? .videoChat : .voiceChat
+        let desiredCategory = AVAudioSession.Category.playAndRecord
+        var desiredOptions = audioSession.categoryOptions
+        desiredOptions.remove(.defaultToSpeaker)
+        desiredOptions.insert(.allowBluetoothHFP)
 
-    /// Enables or disables manual audio routing/mode management.
-    func setManualAudio(_ enabled: Bool)
+        let configuration = RTCAudioSessionConfiguration.webRTC()
+        configuration.category = desiredCategory.rawValue
+        configuration.mode = mode.rawValue
+        configuration.categoryOptions = desiredOptions
+        RTCAudioSessionConfiguration.setWebRTC(configuration)
 
-    /// Enables or disables audio capture/playout.
-    func setAudio(_ enabled: Bool)
-
-    /// Switches the SDK into a mode where the host app manages the `AVAudioSession`.
-    func setExternalAudioSession() throws
-
-    /// Updates the `AVAudioSession` mode (for example, `.voiceChat`).
-    func setAudioMode(mode: AVAudioSession.Mode) throws
-
-    /// Activates the given `AVAudioSession`.
-    func activateAudioSession(session: AVAudioSession) throws
-
-    /// Deactivates the given `AVAudioSession`.
-    func deactivateAudioSession(session: AVAudioSession) throws
+        let categoryNeedsUpdate = audioSession.category != desiredCategory.rawValue
+        let modeNeedsUpdate = audioSession.mode != mode.rawValue
+        let optionsNeedUpdate = audioSession.categoryOptions != desiredOptions
+        if categoryNeedsUpdate || modeNeedsUpdate || optionsNeedUpdate {
+            try audioSession.setCategory(
+                desiredCategory,
+                mode: mode,
+                options: desiredOptions)
+        }
+    }
 }
 #endif
 

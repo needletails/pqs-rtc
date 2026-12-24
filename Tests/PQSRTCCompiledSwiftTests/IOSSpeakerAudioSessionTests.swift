@@ -5,6 +5,19 @@ import Testing
 
 @Suite(.serialized)
 struct IOSSpeakerAudioSessionTests {
+    @Test("preparing the audio for an answer changes only what differs and never activates it")
+    func prepareForAnswerNeverActivates() throws {
+        let audio = try source("Sources/PQSRTC/RTCSession+Audio.swift")
+        let prepare = try SourceContract.sourceBody(of: "prepareAudioCategoryForAnswer", in: audio)
+        #expect(prepare.contains("RTCAudioSession.sharedInstance()"))
+        #expect(prepare.contains("lockForConfiguration()"))
+        #expect(prepare.contains("RTCAudioSessionConfiguration.setWebRTC"))
+        #expect(prepare.contains("category !="))
+        #expect(prepare.contains("mode !="))
+        #expect(!prepare.contains("setActive("))
+        #expect(!prepare.contains("AVAudioSession.sharedInstance()"))
+    }
+
     @Test("speaker output uses locked RTCAudioSession")
     func setSpeakerOutputUsesLockedRTCAudioSession() throws {
         let uiKit = try source(

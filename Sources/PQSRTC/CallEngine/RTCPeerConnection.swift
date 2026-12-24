@@ -18,7 +18,7 @@ import Logging
 import SwiftRTC
 import Synchronization
 
-public protocol RTCPeerConnectionDelegate: AnyObject, Sendable {
+protocol RTCPeerConnectionDelegate: AnyObject, Sendable {
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState)
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState)
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState)
@@ -36,7 +36,7 @@ public protocol RTCPeerConnectionDelegate: AnyObject, Sendable {
 
 extension RTCPeerConnectionDelegate {
     /// Only Android acts on it.
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver) {}
 }
 
 /// Makes connections, tracks and sources.
@@ -68,7 +68,7 @@ final class RTCPeerConnectionFactory: Sendable {
 /// Until the peer answers, a further `offer` is the same SwiftRTC offer with the
 /// directions and names of the moment: SwiftRTC takes the directions as they are when the
 /// answer comes, and the sections keep their numbers, which a new first offer would not.
-public class RTCPeerConnection: NSObject, @unchecked Sendable {
+class RTCPeerConnection: NSObject, @unchecked Sendable {
     private enum Report: Sendable {
         case candidate(String)
         case gathered
@@ -115,7 +115,7 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     deinit { tearDown() }
 
-    public var delegate: (any RTCPeerConnectionDelegate)? {
+    var delegate: (any RTCPeerConnectionDelegate)? {
         get { state.withLock { $0.delegate } }
         set { state.withLock { $0.delegate = newValue } }
     }
@@ -279,7 +279,7 @@ public class RTCPeerConnection: NSObject, @unchecked Sendable {
         }
     }
 
-    public func close() {
+    func close() {
         guard state.withLock({ $0.signaling }) != .closed else { return }
         let delegate = state.withLock { state in
             state.signaling = .closed
@@ -736,30 +736,30 @@ struct RTCStatisticsReport: Sendable {
 
 // MARK: - Data channels
 
-public protocol RTCDataChannelDelegate: AnyObject, Sendable {
+protocol RTCDataChannelDelegate: AnyObject, Sendable {
     func dataChannelDidChangeState(_ dataChannel: RTCDataChannel)
     func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer)
 }
 
-public struct RTCDataBuffer: Sendable {
-    public let data: Data
-    public let isBinary: Bool
+struct RTCDataBuffer: Sendable {
+    let data: Data
+    let isBinary: Bool
 
-    public init(data: Data, isBinary: Bool) {
+    init(data: Data, isBinary: Bool) {
         self.data = data
         self.isBinary = isBinary
     }
 }
 
 /// A channel the peer opened. `RTCSession` opens none itself.
-public final class RTCDataChannel: NSObject, @unchecked Sendable {
+final class RTCDataChannel: NSObject, @unchecked Sendable {
     private struct State {
         weak var delegate: (any RTCDataChannelDelegate)?
         var readyState = RTCDataChannelState.connecting
         var reader: Task<Void, Never>?
     }
 
-    public let label: String
+    let label: String
     private let state = Mutex(State())
 
     /// `engine` is nil only in tests, which call the delegate themselves.
@@ -783,9 +783,9 @@ public final class RTCDataChannel: NSObject, @unchecked Sendable {
 
     deinit { state.withLock { $0.reader?.cancel() } }
 
-    public var readyState: RTCDataChannelState { state.withLock { $0.readyState } }
+    var readyState: RTCDataChannelState { state.withLock { $0.readyState } }
 
-    public var delegate: (any RTCDataChannelDelegate)? {
+    var delegate: (any RTCDataChannelDelegate)? {
         get { state.withLock { $0.delegate } }
         set { state.withLock { $0.delegate = newValue } }
     }

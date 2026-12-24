@@ -21,7 +21,7 @@ import Foundation
 ///
 /// This protocol is used as a minimal, transport-agnostic surface for notifying the application
 /// (or higher-level wrappers like `RTCGroupCall`) about remote media track availability.
-public protocol RTCSessionMediaEvents: Sendable {
+protocol RTCSessionMediaEvents: Sendable {
     /// Called when a remote track is added for a participant.
     ///
     /// - Parameters:

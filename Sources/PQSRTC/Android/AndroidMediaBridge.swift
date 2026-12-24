@@ -140,21 +140,21 @@ extension RTCAudioTrack {
 // The views take the Kotlin side of a track.
 
 extension AndroidPreviewCaptureView {
-    public func attach(_ track: RTCVideoTrack) { attach(track.surface.track) }
-    public func detach(_ track: RTCVideoTrack) { detach(track.surface.track) }
+    func attach(_ track: RTCVideoTrack) { attach(track.surface.track) }
+    func detach(_ track: RTCVideoTrack) { detach(track.surface.track) }
 }
 
 extension AndroidSampleCaptureView {
     @discardableResult
-    public func attach(_ track: RTCVideoTrack) -> Bool { attach(track.surface.track) }
-    public func detach(_ track: RTCVideoTrack) { detach(track.surface.track) }
-    public func applyPendingLiveWrapperRebindIfEligible(track: RTCVideoTrack, forceApply: Bool = false) -> Bool {
+    func attach(_ track: RTCVideoTrack) -> Bool { attach(track.surface.track) }
+    func detach(_ track: RTCVideoTrack) { detach(track.surface.track) }
+    func applyPendingLiveWrapperRebindIfEligible(track: RTCVideoTrack, forceApply: Bool = false) -> Bool {
         applyPendingLiveWrapperRebindIfEligible(track: track.surface.track, forceApply: forceApply)
     }
-    public func attachedTrackSharesRendererSink(with track: RTCVideoTrack) -> Bool {
+    func attachedTrackSharesRendererSink(with track: RTCVideoTrack) -> Bool {
         attachedTrackSharesRendererSink(with: track.surface.track)
     }
-    public func participantRendererAttachProbeFlags(with track: RTCVideoTrack) -> Int {
+    func participantRendererAttachProbeFlags(with track: RTCVideoTrack) -> Int {
         participantRendererAttachProbeFlags(with: track.surface.track)
     }
 }

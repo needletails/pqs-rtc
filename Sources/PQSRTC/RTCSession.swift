@@ -2016,7 +2016,7 @@ public actor RTCSession {
     }
 
     /// Sets the media delegate used for group-call/conference style track notifications.
-    public func setMediaDelegate(_ delegate: RTCSessionMediaEvents) {
+    func setMediaDelegate(_ delegate: RTCSessionMediaEvents) {
         self.mediaDelegate = delegate
     }
     
@@ -2130,7 +2130,7 @@ public actor RTCSession {
     /// Sets a handler invoked for inbound WebRTC data-channel messages.
     ///
     /// - Note: The handler runs asynchronously and may be called multiple times concurrently.
-    public func setDataChannelMessageHandler(
+    func setDataChannelMessageHandler(
         _ handler: (@escaping @Sendable (RTCDataChannelMessage) async -> Void)
     ) {
         self.dataChannelMessageHandler = handler
@@ -2648,7 +2648,7 @@ extension RTCSession {
 
 
 /// Errors related to 1:1 or group-call encryption setup.
-public enum EncryptionErrors: Error, Sendable {
+enum EncryptionErrors: Error, Sendable {
     /// A required ciphertext blob was missing.
     case missingCipherText
     /// A required set of identity properties was missing.
@@ -2751,7 +2751,7 @@ public enum CallAnswerState: Sendable {
 }
 
 /// Errors surfaced by `RTCSession` when a call cannot proceed.
-public enum ConnectionErrors: Error, Sendable {
+enum ConnectionErrors: Error, Sendable {
     /// The remote party rejected the call.
     case rejected
     /// The call was not answered within the configured timeout.
@@ -2773,7 +2773,7 @@ public enum ConnectionErrors: Error, Sendable {
 }
 
 /// Minimal state used when sequencing peer-connection operations.
-public enum PeerConnectionState: Sendable {
+enum PeerConnectionState: Sendable {
     case setRemote, none
 }
 
@@ -2781,16 +2781,16 @@ public enum PeerConnectionState: Sendable {
 ///
 /// `connectionId` and `channelLabel` let your app correlate messages to the
 /// right peer and channel when multiple calls/data channels are active.
-public struct RTCDataChannelMessage: Sendable {
+struct RTCDataChannelMessage: Sendable {
     /// Connection identifier associated with the underlying PeerConnection.
-    public let connectionId: String
+    let connectionId: String
     /// WebRTC data channel label.
-    public let channelLabel: String
+    let channelLabel: String
     /// Raw message payload.
-    public let data: Data
+    let data: Data
 
     /// Creates a new data-channel message container.
-    public init(connectionId: String, channelLabel: String, data: Data) {
+    init(connectionId: String, channelLabel: String, data: Data) {
         self.connectionId = connectionId
         self.channelLabel = channelLabel
         self.data = data

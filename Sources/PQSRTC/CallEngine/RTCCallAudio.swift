@@ -133,23 +133,23 @@ final class RTCCallAudio: Sendable {
 #if os(iOS)
 /// The category, mode and options a call's audio runs with when the host does not manage
 /// the session itself.
-public final class RTCAudioSessionConfiguration: @unchecked Sendable {
-    public var category = AVAudioSession.Category.playAndRecord.rawValue
-    public var mode = AVAudioSession.Mode.voiceChat.rawValue
-    public var categoryOptions: AVAudioSession.CategoryOptions = [.allowBluetoothHFP]
+final class RTCAudioSessionConfiguration: @unchecked Sendable {
+    var category = AVAudioSession.Category.playAndRecord.rawValue
+    var mode = AVAudioSession.Mode.voiceChat.rawValue
+    var categoryOptions: AVAudioSession.CategoryOptions = [.allowBluetoothHFP]
 
     private static let current = Mutex((category: AVAudioSession.Category.playAndRecord.rawValue,
                                         mode: AVAudioSession.Mode.voiceChat.rawValue,
                                         options: AVAudioSession.CategoryOptions.allowBluetoothHFP))
 
     /// A copy of the configuration calls use; `setWebRTC` puts a changed one into use.
-    public static func webRTC() -> RTCAudioSessionConfiguration {
+    static func webRTC() -> RTCAudioSessionConfiguration {
         let copy = RTCAudioSessionConfiguration()
         (copy.category, copy.mode, copy.categoryOptions) = current.withLock { $0 }
         return copy
     }
 
-    public static func setWebRTC(_ configuration: RTCAudioSessionConfiguration) {
+    static func setWebRTC(_ configuration: RTCAudioSessionConfiguration) {
         let values = (configuration.category, configuration.mode, configuration.categoryOptions)
         current.withLock { $0 = values }
     }
@@ -157,9 +157,9 @@ public final class RTCAudioSessionConfiguration: @unchecked Sendable {
 
 /// The shared `AVAudioSession` with the call's own switches: who activates it
 /// (`useManualAudio`) and whether the microphone and speaker may run (`isAudioEnabled`).
-public final class RTCAudioSession: NSObject, @unchecked Sendable {
+final class RTCAudioSession: NSObject, @unchecked Sendable {
     private static let shared = RTCAudioSession()
-    public static func sharedInstance() -> RTCAudioSession { shared }
+    static func sharedInstance() -> RTCAudioSession { shared }
 
     private let session = AVAudioSession.sharedInstance()
     private let configurationLock = NSRecursiveLock()
@@ -167,11 +167,11 @@ public final class RTCAudioSession: NSObject, @unchecked Sendable {
 
     private override init() {}
 
-    public func lockForConfiguration() { configurationLock.lock() }
-    public func unlockForConfiguration() { configurationLock.unlock() }
+    func lockForConfiguration() { configurationLock.lock() }
+    func unlockForConfiguration() { configurationLock.unlock() }
 
     /// The host activates the session and says when audio may run with `isAudioEnabled`.
-    public var useManualAudio: Bool {
+    var useManualAudio: Bool {
         get { switches.withLock { $0.manual } }
         set {
             switches.withLock { $0.manual = newValue }
@@ -179,7 +179,7 @@ public final class RTCAudioSession: NSObject, @unchecked Sendable {
         }
     }
 
-    public var isAudioEnabled: Bool {
+    var isAudioEnabled: Bool {
         get { switches.withLock { $0.enabled } }
         set {
             switches.withLock { $0.enabled = newValue }
@@ -187,32 +187,32 @@ public final class RTCAudioSession: NSObject, @unchecked Sendable {
         }
     }
 
-    public var isActive: Bool { switches.withLock { $0.active } }
-    public var category: String { session.category.rawValue }
-    public var mode: String { session.mode.rawValue }
-    public var categoryOptions: AVAudioSession.CategoryOptions { session.categoryOptions }
-    public var currentRoute: AVAudioSessionRouteDescription { session.currentRoute }
+    var isActive: Bool { switches.withLock { $0.active } }
+    var category: String { session.category.rawValue }
+    var mode: String { session.mode.rawValue }
+    var categoryOptions: AVAudioSession.CategoryOptions { session.categoryOptions }
+    var currentRoute: AVAudioSessionRouteDescription { session.currentRoute }
 
-    public func setCategory(_ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions) throws {
+    func setCategory(_ category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions) throws {
         try session.setCategory(category, mode: mode, options: options)
     }
 
-    public func setActive(_ active: Bool) throws {
+    func setActive(_ active: Bool) throws {
         try session.setActive(active, options: active ? [] : .notifyOthersOnDeactivation)
         switches.withLock { $0.active = active }
     }
 
-    public func overrideOutputAudioPort(_ port: AVAudioSession.PortOverride) throws {
+    func overrideOutputAudioPort(_ port: AVAudioSession.PortOverride) throws {
         try session.overrideOutputAudioPort(port)
     }
 
     /// CallKit activated the session.
-    public func audioSessionDidActivate(_ session: AVAudioSession) {
+    func audioSessionDidActivate(_ session: AVAudioSession) {
         switches.withLock { $0.active = true }
     }
 
     /// CallKit deactivated the session.
-    public func audioSessionDidDeactivate(_ session: AVAudioSession) {
+    func audioSessionDidDeactivate(_ session: AVAudioSession) {
         switches.withLock { $0.active = false }
     }
 

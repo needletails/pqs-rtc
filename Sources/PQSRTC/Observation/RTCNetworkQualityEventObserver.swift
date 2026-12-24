@@ -20,15 +20,15 @@ import Observation
 #if canImport(Observation)
 @Observable
 #endif
-public final class RTCNetworkQualityEventObserver {
+final class RTCNetworkQualityEventObserver {
     /// Latest network-quality update, if any.
-    public var latest: RTCNetworkQualityUpdate?
+    var latest: RTCNetworkQualityUpdate?
 
     /// Convenience: latest quality bucket.
-    public var quality: RTCNetworkQuality? { latest?.quality }
+    var quality: RTCNetworkQuality? { latest?.quality }
 
     /// Whether the SDK currently believes conditions are materially poor.
-    public var isPoor: Bool {
+    var isPoor: Bool {
         switch latest?.quality {
         case .poor, .veryPoor:
             return true
@@ -41,17 +41,17 @@ public final class RTCNetworkQualityEventObserver {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     // MARK: - Observation-backed stream (NudgeKit-style)
-    public private(set) var latestStream: AsyncStream<RTCNetworkQualityUpdate>?
+    private(set) var latestStream: AsyncStream<RTCNetworkQualityUpdate>?
     private var latestContinuation: AsyncStream<RTCNetworkQualityUpdate>.Continuation?
 
-    public init() {}
+    init() {}
 
     deinit {
         task?.cancel()
     }
 
     /// Starts (or restarts) observing `session` network quality events.
-    public func start(session: RTCSession) {
+    func start(session: RTCSession) {
         stop()
         task = Task { [weak self] in
             let stream = await session.createNetworkQualityStream()
@@ -63,7 +63,7 @@ public final class RTCNetworkQualityEventObserver {
     }
 
     /// Stops observing and leaves `latest` as-is.
-    public func stop() {
+    func stop() {
         task?.cancel()
         task = nil
     }
@@ -75,7 +75,7 @@ public final class RTCNetworkQualityEventObserver {
     /// - install `withObservationTracking { self.latest } onChange { yield(latest) }`
     /// - then update `latest`
     /// Returns (and lazily creates) the stream that emits whenever `latest` changes.
-    public func createLatestStream() -> AsyncStream<RTCNetworkQualityUpdate> {
+    func createLatestStream() -> AsyncStream<RTCNetworkQualityUpdate> {
         if latestStream == nil {
             makeLatestStream()
         }
@@ -83,7 +83,7 @@ public final class RTCNetworkQualityEventObserver {
         return latestStream!
     }
 
-    public func setLatest(_ update: RTCNetworkQualityUpdate) {
+    func setLatest(_ update: RTCNetworkQualityUpdate) {
         if latestStream == nil {
             makeLatestStream()
         }

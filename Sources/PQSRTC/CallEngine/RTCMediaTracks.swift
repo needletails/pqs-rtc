@@ -80,9 +80,9 @@ extension RTCVideoSource: RTCVideoCapturerDelegate {
 /// The call's microphone (``RTCCallAudio``), with screen-share sound mixed in.
 final class RTCAudioSource: NSObject, Sendable {}
 
-public class RTCMediaStreamTrack: NSObject, @unchecked Sendable {
-    public let trackId: String
-    public let kind: String
+class RTCMediaStreamTrack: NSObject, @unchecked Sendable {
+    let trackId: String
+    let kind: String
     private let status = Mutex((enabled: true, state: RTCMediaStreamTrackState.live))
 
     fileprivate init(trackId: String, kind: String) {
@@ -92,22 +92,22 @@ public class RTCMediaStreamTrack: NSObject, @unchecked Sendable {
 
     /// False mutes the track: black pictures or silence are sent, and nothing received
     /// is shown or played.
-    public var isEnabled: Bool {
+    var isEnabled: Bool {
         get { status.withLock { $0.enabled } }
         set { status.withLock { $0.enabled = newValue } }
     }
 
-    public var readyState: RTCMediaStreamTrackState { status.withLock { $0.state } }
+    var readyState: RTCMediaStreamTrackState { status.withLock { $0.state } }
 
     /// Nothing comes from the track any more.
     func end() { status.withLock { $0.state = .ended } }
 }
 
-public final class RTCAudioTrack: RTCMediaStreamTrack, @unchecked Sendable {
+final class RTCAudioTrack: RTCMediaStreamTrack, @unchecked Sendable {
     init(trackId: String) { super.init(trackId: trackId, kind: kRTCMediaStreamTrackKindAudio) }
 }
 
-public final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
+final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
     private let source: RTCVideoSource?
     private let renderers: Mutex<[any RTCVideoRenderer]>
     private let senders = Mutex<[ObjectIdentifier: @Sendable (RTCVideoFrame) -> Void]>([:])
@@ -175,7 +175,7 @@ final class RTCRtpParameters {
     fileprivate init(_ encodings: [RTCRtpEncodingParameters]) { self.encodings = encodings }
 }
 
-public final class RTCRtpSender: NSObject, @unchecked Sendable {
+final class RTCRtpSender: NSObject, @unchecked Sendable {
     private struct Encoding {
         var isActive = true
         var maxBitrate: Int?
@@ -327,7 +327,7 @@ extension Transceiver {
     }
 }
 
-public final class RTCRtpReceiver: NSObject, @unchecked Sendable {
+final class RTCRtpReceiver: NSObject, @unchecked Sendable {
     let receiverId: String
     let track: RTCMediaStreamTrack?
     let cryptor = RTCCryptorSlot(.receiver)
@@ -384,7 +384,7 @@ final class RTCRtpTransceiverInit {
     var streamIds: [String] = []
 }
 
-public final class RTCRtpTransceiver: NSObject, @unchecked Sendable {
+final class RTCRtpTransceiver: NSObject, @unchecked Sendable {
     struct State {
         var mid = ""
         var direction: RTCRtpTransceiverDirection

@@ -17,7 +17,7 @@
 import Foundation
 import Synchronization
 
-public enum RTCClientErrors: Error, Sendable {
+enum RTCClientErrors: Error, Sendable {
     case peerConnectionError(String)
 }
 

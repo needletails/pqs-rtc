@@ -1,6 +1,6 @@
 import Foundation
 
-public enum PQSRTCDiagnostics: Sendable {
+enum PQSRTCDiagnostics: Sendable {
     /// When true, PQSRTC may run additional background telemetry loops and emit high-volume logs.
     ///
     /// Default: false (unless compiled with `-D PQSRTC_CRITICAL_BUG_LOGGING`).

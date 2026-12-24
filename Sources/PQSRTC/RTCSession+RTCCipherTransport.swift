@@ -1963,7 +1963,7 @@ extension RTCSession {
     /// - Parameter force: Re-derive and resend the sender bootstrap even after provisioning. This
     ///   is only used when the peer frame identity changes from a provisional SFU/room identity to
     ///   the concrete peer identity.
-    public func setMessageKey(
+    func setMessageKey(
         connection: RTCConnection,
         call: Call,
         force: Bool = false

@@ -216,7 +216,7 @@ extension RTCSession {
     ///     negotiation first.
     /// - Returns: A fully created `RTCConnection` registered with the connection manager.
     /// - Throws: `RTCErrors` or platform-specific errors if the peer connection or media setup fails.
-    public func createPeerConnection(
+    func createPeerConnection(
         with call: Call,
         sender: String,
         recipient: String,
@@ -626,7 +626,7 @@ extension RTCSession {
     /// - Parameter connection: The connection to add video to
     /// - Returns: Updated connection with video track
     /// - Throws: RTCErrors if video addition fails
-    public func addVideoToStream(with connection: RTCConnection) async throws -> RTCConnection {
+    func addVideoToStream(with connection: RTCConnection) async throws -> RTCConnection {
         logger.log(level: .info, message: "Adding video to stream for connection: \(connection.id)")
         
         do {

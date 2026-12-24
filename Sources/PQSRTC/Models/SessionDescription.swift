@@ -18,7 +18,7 @@
 import Foundation
 
 /// Errors that can occur during session description operations.
-public enum SessionDescriptionError: Error, Sendable {
+enum SessionDescriptionError: Error, Sendable {
     case invalidSDP(String)
     case unknownSdpType(RTCSdpType)
     case conversionFailed(String)
@@ -73,7 +73,7 @@ public struct SessionDescription: Codable, Sendable {
     /// - Parameter rtcSessionDescription: The WebRTC session description to wrap
     ///
     /// - Throws: `SessionDescriptionError` if the description data is invalid
-    public init(fromRTC rtcSessionDescription: RTCSessionDescription) throws {
+    init(fromRTC rtcSessionDescription: RTCSessionDescription) throws {
         // Validate input parameters for production safety
         guard !rtcSessionDescription.sdp.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty else {
             throw SessionDescriptionError.invalidSDP("SDP cannot be empty")
@@ -102,7 +102,7 @@ public struct SessionDescription: Codable, Sendable {
     /// for use in WebRTC operations.
     ///
     /// - Returns: A `RTCSessionDescription` instance with the same data
-    public var rtcSessionDescription: RTCSessionDescription {
+    var rtcSessionDescription: RTCSessionDescription {
         return RTCSessionDescription(type: self.type.rtcSdpType, sdp: self.sdp)
     }
     
@@ -153,7 +153,7 @@ public enum SdpType: String, Codable, Sendable, CaseIterable {
     case answer = "answer"
     case rollback = "rollback"
     
-    public var rtcSdpType: RTCSdpType {
+    var rtcSdpType: RTCSdpType {
         switch self {
         case .offer:    return .offer
         case .answer:   return .answer

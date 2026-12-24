@@ -18,39 +18,39 @@ import Foundation
 // The call engine's types on every platform. `RTCSession` is written against these names;
 // SwiftRTC does the work behind them.
 
-public enum RTCSdpType: Int, Sendable {
+enum RTCSdpType: Int, Sendable {
     case offer, prAnswer, answer, rollback
 }
 
-public enum RTCSignalingState: Int, Sendable {
+enum RTCSignalingState: Int, Sendable {
     case stable, haveLocalOffer, haveLocalPrAnswer, haveRemoteOffer, haveRemotePrAnswer, closed
 }
 
-public enum RTCIceGatheringState: Int, Sendable {
+enum RTCIceGatheringState: Int, Sendable {
     case new, gathering, complete
 }
 
-public enum RTCIceConnectionState: Int, Sendable {
+enum RTCIceConnectionState: Int, Sendable {
     case new, checking, connected, completed, failed, disconnected, closed, count
 }
 
-public enum RTCPeerConnectionState: Int, Sendable {
+enum RTCPeerConnectionState: Int, Sendable {
     case new, connecting, connected, disconnected, failed, closed
 }
 
-public enum RTCDataChannelState: Int, Sendable {
+enum RTCDataChannelState: Int, Sendable {
     case connecting, open, closing, closed
 }
 
-public enum RTCMediaStreamTrackState: Int, Sendable {
+enum RTCMediaStreamTrackState: Int, Sendable {
     case live, ended
 }
 
-public enum RTCRtpMediaType: Int, Sendable {
+enum RTCRtpMediaType: Int, Sendable {
     case audio, video
 }
 
-public enum RTCRtpTransceiverDirection: Int, Sendable {
+enum RTCRtpTransceiverDirection: Int, Sendable {
     case sendRecv, sendOnly, recvOnly, inactive, stopped
 
     init(sends: Bool, receives: Bool) {
@@ -74,30 +74,30 @@ let kRTCMediaConstraintsIceRestart = "IceRestart"
 let kRTCMediaConstraintsValueTrue = "true"
 let kRTCMediaConstraintsValueFalse = "false"
 
-public final class RTCSessionDescription: NSObject, Sendable {
-    public let type: RTCSdpType
-    public let sdp: String
+final class RTCSessionDescription: NSObject, Sendable {
+    let type: RTCSdpType
+    let sdp: String
 
-    public init(type: RTCSdpType, sdp: String) {
+    init(type: RTCSdpType, sdp: String) {
         self.type = type
         self.sdp = sdp
     }
 }
 
-public final class RTCIceCandidate: NSObject, Sendable {
-    public let sdp: String
-    public let sdpMLineIndex: Int32
-    public let sdpMid: String?
+final class RTCIceCandidate: NSObject, Sendable {
+    let sdp: String
+    let sdpMLineIndex: Int32
+    let sdpMid: String?
 
-    public init(sdp: String, sdpMLineIndex: Int32, sdpMid: String?) {
+    init(sdp: String, sdpMLineIndex: Int32, sdpMid: String?) {
         self.sdp = sdp
         self.sdpMLineIndex = sdpMLineIndex
         self.sdpMid = sdpMid
     }
 }
 
-public final class RTCMediaStream: NSObject, Sendable {
-    public let streamId: String
+final class RTCMediaStream: NSObject, Sendable {
+    let streamId: String
 
     init(streamId: String) { self.streamId = streamId }
 }
