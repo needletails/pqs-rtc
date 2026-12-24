@@ -1,5 +1,5 @@
 //
-//  RTCTypes.swift
+//  EngineTypes.swift
 //  pqs-rtc
 //
 //  Copyright (c) 2026 NeedleTails Organization.
@@ -18,38 +18,38 @@ import Foundation
 // The call engine's types on every platform. `RTCSession` is written against these names;
 // SwiftRTC does the work behind them.
 
-enum RTCSdpType: Int, Sendable {
+enum EngineSdpType: Int, Sendable {
     case offer, prAnswer, answer, rollback
 }
 
-enum RTCSignalingState: String, Sendable, CustomStringConvertible {
+enum EngineSignalingState: String, Sendable, CustomStringConvertible {
     case stable, haveLocalOffer, haveLocalPrAnswer, haveRemoteOffer, haveRemotePrAnswer, closed
     var description: String { rawValue }
 }
 
-enum RTCIceGatheringState: String, Sendable, CustomStringConvertible {
+enum EngineIceGatheringState: String, Sendable, CustomStringConvertible {
     case new, gathering, complete
     var description: String { rawValue }
 }
 
-enum RTCIceConnectionState: String, Sendable, CustomStringConvertible {
+enum EngineIceConnectionState: String, Sendable, CustomStringConvertible {
     case new, checking, connected, completed, failed, disconnected, closed, count
     var description: String { rawValue }
 }
 
-enum RTCPeerConnectionState: Int, Sendable {
+enum EnginePeerConnectionState: Int, Sendable {
     case new, connecting, connected, disconnected, failed, closed
 }
 
-enum RTCMediaStreamTrackState: Int, Sendable {
+enum EngineMediaTrackState: Int, Sendable {
     case live, ended
 }
 
-enum RTCRtpMediaType: Int, Sendable {
+enum EngineMediaKind: Int, Sendable {
     case audio, video
 }
 
-enum RTCRtpTransceiverDirection: Int, Sendable {
+enum EngineMediaDirection: Int, Sendable {
     case sendRecv, sendOnly, recvOnly, inactive, stopped
 
     init(sends: Bool, receives: Bool) {
@@ -65,25 +65,25 @@ enum RTCRtpTransceiverDirection: Int, Sendable {
     var receives: Bool { self == .sendRecv || self == .recvOnly }
 }
 
-let kRTCMediaStreamTrackKindAudio = "audio"
-let kRTCMediaStreamTrackKindVideo = "video"
-let kRTCMediaConstraintsOfferToReceiveAudio = "OfferToReceiveAudio"
-let kRTCMediaConstraintsOfferToReceiveVideo = "OfferToReceiveVideo"
-let kRTCMediaConstraintsIceRestart = "IceRestart"
-let kRTCMediaConstraintsValueTrue = "true"
-let kRTCMediaConstraintsValueFalse = "false"
+let kEngineMediaTrackKindAudio = "audio"
+let kEngineMediaTrackKindVideo = "video"
+let kEngineMediaConstraintsOfferToReceiveAudio = "OfferToReceiveAudio"
+let kEngineMediaConstraintsOfferToReceiveVideo = "OfferToReceiveVideo"
+let kEngineMediaConstraintsIceRestart = "IceRestart"
+let kEngineMediaConstraintsValueTrue = "true"
+let kEngineMediaConstraintsValueFalse = "false"
 
-final class RTCSessionDescription: NSObject, Sendable {
-    let type: RTCSdpType
+final class EngineSessionDescription: NSObject, Sendable {
+    let type: EngineSdpType
     let sdp: String
 
-    init(type: RTCSdpType, sdp: String) {
+    init(type: EngineSdpType, sdp: String) {
         self.type = type
         self.sdp = sdp
     }
 }
 
-final class RTCIceCandidate: NSObject, Sendable {
+final class EngineIceCandidate: NSObject, Sendable {
     let sdp: String
     let sdpMLineIndex: Int32
     let sdpMid: String?
@@ -95,7 +95,7 @@ final class RTCIceCandidate: NSObject, Sendable {
     }
 }
 
-final class RTCMediaStream: NSObject, Sendable {
+final class EngineMediaStream: NSObject, Sendable {
     let streamId: String
 
     init(streamId: String) { self.streamId = streamId }
@@ -103,7 +103,7 @@ final class RTCMediaStream: NSObject, Sendable {
 
 /// What an offer asks for beyond the transceivers' own state: `OfferToReceiveAudio`,
 /// `OfferToReceiveVideo` and `IceRestart`. Other names have no effect.
-final class RTCMediaConstraints: Sendable {
+final class EngineMediaConstraints: Sendable {
     private let mandatory: [String: String]
 
     init(mandatoryConstraints: [String: String]?, optionalConstraints: [String: String]?) {
@@ -112,18 +112,18 @@ final class RTCMediaConstraints: Sendable {
 
     /// Nil when the constraint was not given.
     func flag(_ name: String) -> Bool? {
-        mandatory[name].map { $0 == kRTCMediaConstraintsValueTrue }
+        mandatory[name].map { $0 == kEngineMediaConstraintsValueTrue }
     }
 }
 
-struct RTCIceServer: Sendable {
+struct EngineIceServer: Sendable {
     let urlStrings: [String]
     let username: String
     let credential: String
 }
 
-final class RTCConfiguration {
-    var iceServers: [RTCIceServer] = []
+final class EnginePeerConnectionConfiguration {
+    var iceServers: [EngineIceServer] = []
     var iceTransportPolicy = IceTransportSelection.all
     var enableDscp = false
     /// Media travels only sealed by a frame cryptor: without one nothing is sent, and
@@ -132,19 +132,19 @@ final class RTCConfiguration {
 }
 
 /// The media sections of a description, as far as the peer connection reads them itself.
-struct RTCSdpSection {
+struct EngineSdpSection {
     var isAudio = false, isVideo = false
     var mid = ""
     var isRejected = false
-    var direction = RTCRtpTransceiverDirection.sendRecv
+    var direction = EngineMediaDirection.sendRecv
     var trackId: String?
     var streamIds: [String] = []
     /// Names from `a=rtpmap`, lower case, in the order of the `m=` line.
     var codecs: [String] = []
 
-    static func sections(of sdp: String) -> [RTCSdpSection] {
-        var sections: [RTCSdpSection] = []
-        var session = RTCRtpTransceiverDirection.sendRecv
+    static func sections(of sdp: String) -> [EngineSdpSection] {
+        var sections: [EngineSdpSection] = []
+        var session = EngineMediaDirection.sendRecv
         var payloadTypes: [Substring] = []
         var names: [Substring: String] = [:]
         func finishCodecs() {
@@ -155,7 +155,7 @@ struct RTCSdpSection {
             if line.hasPrefix("m=") {
                 finishCodecs()
                 let fields = line.dropFirst(2).split(separator: " ")
-                var section = RTCSdpSection()
+                var section = EngineSdpSection()
                 section.isAudio = fields.first == "audio"
                 section.isVideo = fields.first == "video"
                 section.isRejected = fields.count > 1 && fields[1] == "0"
@@ -165,7 +165,7 @@ struct RTCSdpSection {
                 names = [:]
                 continue
             }
-            let direction: RTCRtpTransceiverDirection? = switch line {
+            let direction: EngineMediaDirection? = switch line {
             case "a=sendrecv": .sendRecv
             case "a=sendonly": .sendOnly
             case "a=recvonly": .recvOnly
@@ -199,9 +199,9 @@ struct RTCSdpSection {
     }
 }
 
-enum RTCEngineError: Error, LocalizedError {
+enum EngineError: Error, LocalizedError {
     case closed
-    case wrongState(RTCSignalingState)
+    case wrongState(EngineSignalingState)
     case noOffer
 
     var errorDescription: String? {

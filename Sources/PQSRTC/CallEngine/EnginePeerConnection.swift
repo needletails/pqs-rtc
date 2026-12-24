@@ -1,5 +1,5 @@
 //
-//  RTCPeerConnection.swift
+//  EnginePeerConnection.swift
 //  pqs-rtc
 //
 //  Copyright (c) 2026 NeedleTails Organization.
@@ -18,41 +18,41 @@ import Logging
 import SwiftRTC
 import Synchronization
 
-protocol RTCPeerConnectionDelegate: AnyObject, Sendable {
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream])
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream)
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver)
+protocol EnginePeerConnectionDelegate: AnyObject, Sendable {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange stateChanged: EngineSignalingState)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceGatheringState)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceConnectionState)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChangeStandardizedIceConnectionState newState: EngineIceConnectionState)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didGenerate candidate: EngineIceCandidate)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didStartReceivingOn transceiver: EngineMediaTransceiver)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd rtpReceiver: EngineMediaReceiver, streams: [EngineMediaStream])
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd stream: EngineMediaStream)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove stream: EngineMediaStream)
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove rtpReceiver: EngineMediaReceiver)
     /// The device changed network: the next offer moves the call there.
-    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection)
+    func peerConnectionShouldNegotiate(_ peerConnection: EnginePeerConnection)
 }
 
-extension RTCPeerConnectionDelegate {
+extension EnginePeerConnectionDelegate {
     /// Only Android acts on it.
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove rtpReceiver: EngineMediaReceiver) {}
 }
 
 /// Makes connections, tracks and sources.
-final class RTCPeerConnectionFactory: Sendable {
-    let audioDeviceModule = RTCCallAudio.shared
+final class EnginePeerConnectionFactory: Sendable {
+    let audioDeviceModule = EngineAudio.shared
 
-    func peerConnection(with configuration: RTCConfiguration, constraints: RTCMediaConstraints,
-                        delegate: (any RTCPeerConnectionDelegate)?) -> RTCPeerConnection? {
-        RTCPeerConnection(configuration: configuration, delegate: delegate)
+    func peerConnection(with configuration: EnginePeerConnectionConfiguration, constraints: EngineMediaConstraints,
+                        delegate: (any EnginePeerConnectionDelegate)?) -> EnginePeerConnection? {
+        EnginePeerConnection(configuration: configuration, delegate: delegate)
     }
 
-    func videoSource() -> RTCVideoSource { RTCVideoSource() }
-    func screenSource() -> RTCVideoSource { RTCVideoSource(isScreen: true) }
-    func audioSource(with constraints: RTCMediaConstraints?) -> RTCAudioSource { RTCAudioSource() }
-    func videoTrack(with source: RTCVideoSource, trackId: String) -> RTCVideoTrack { RTCVideoTrack(trackId: trackId, source: source) }
-    func audioTrack(with source: RTCAudioSource, trackId: String) -> RTCAudioTrack { RTCAudioTrack(trackId: trackId) }
-    func audioTrack(withTrackId trackId: String) -> RTCAudioTrack { RTCAudioTrack(trackId: trackId) }
+    func videoSource() -> EngineVideoSource { EngineVideoSource() }
+    func screenSource() -> EngineVideoSource { EngineVideoSource(isScreen: true) }
+    func audioSource(with constraints: EngineMediaConstraints?) -> EngineAudioSource { EngineAudioSource() }
+    func videoTrack(with source: EngineVideoSource, trackId: String) -> EngineVideoTrack { EngineVideoTrack(trackId: trackId, source: source) }
+    func audioTrack(with source: EngineAudioSource, trackId: String) -> EngineAudioTrack { EngineAudioTrack(trackId: trackId) }
+    func audioTrack(withTrackId trackId: String) -> EngineAudioTrack { EngineAudioTrack(trackId: trackId) }
 }
 
 /// One call leg. Tracks, senders and transceivers are plain objects that change at once;
@@ -67,7 +67,7 @@ final class RTCPeerConnectionFactory: Sendable {
 /// Until the peer answers, a further `offer` is the same SwiftRTC offer with the
 /// directions and names of the moment: SwiftRTC takes the directions as they are when the
 /// answer comes, and the sections keep their numbers, which a new first offer would not.
-class RTCPeerConnection: NSObject, @unchecked Sendable {
+class EnginePeerConnection: NSObject, @unchecked Sendable {
     private enum Report: Sendable {
         case candidate(String)
         case gathered
@@ -78,34 +78,34 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
     private struct State {
         var engine: PeerConnection?
         var tasks: [Task<Void, Never>] = []
-        weak var delegate: (any RTCPeerConnectionDelegate)?
-        var transceivers: [RTCRtpTransceiver] = []
-        var remoteStreams: [String: RTCMediaStream] = [:]
-        var signaling = RTCSignalingState.stable
-        var gathering = RTCIceGatheringState.new
-        var ice = RTCIceConnectionState.new
-        var connection = RTCPeerConnectionState.new
-        var stable: (local: RTCSessionDescription?, remote: RTCSessionDescription?)
-        var pending: (local: RTCSessionDescription?, remote: RTCSessionDescription?)
+        weak var delegate: (any EnginePeerConnectionDelegate)?
+        var transceivers: [EngineMediaTransceiver] = []
+        var remoteStreams: [String: EngineMediaStream] = [:]
+        var signaling = EngineSignalingState.stable
+        var gathering = EngineIceGatheringState.new
+        var ice = EngineIceConnectionState.new
+        var connection = EnginePeerConnectionState.new
+        var stable: (local: EngineSessionDescription?, remote: EngineSessionDescription?)
+        var pending: (local: EngineSessionDescription?, remote: EngineSessionDescription?)
         /// SwiftRTC's offer that the peer has not answered, applied by the caller or not.
         var openOffer: String?
         /// Found since SwiftRTC last made an offer.
         var candidates: [String] = []
         /// The description made by `offer` or `answer` and not yet applied by the caller.
-        var prepared: RTCSessionDescription?
+        var prepared: EngineSessionDescription?
         /// Reports kept back while a description is prepared; nil passes them on.
         var held: [Report]?
         /// The last negotiation call, which the next one waits for.
         var turn: Task<Void, Never>?
     }
 
-    let configuration: RTCConfiguration
+    let configuration: EnginePeerConnectionConfiguration
     private let state: Mutex<State>
     private let playout = Playout()
     private let addresses: @Sendable () -> Set<String>
 
     /// `addresses` are the device's own; tests pass others.
-    init(configuration: RTCConfiguration, delegate: (any RTCPeerConnectionDelegate)?,
+    init(configuration: EnginePeerConnectionConfiguration, delegate: (any EnginePeerConnectionDelegate)?,
          addresses: @escaping @Sendable () -> Set<String> = { Set(((try? LocalAddresses.usable()) ?? []).compactMap(\.ipAddress)) }) {
         self.configuration = configuration
         self.addresses = addresses
@@ -114,35 +114,35 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     deinit { tearDown() }
 
-    var delegate: (any RTCPeerConnectionDelegate)? {
+    var delegate: (any EnginePeerConnectionDelegate)? {
         get { state.withLock { $0.delegate } }
         set { state.withLock { $0.delegate = newValue } }
     }
 
-    var transceivers: [RTCRtpTransceiver] { state.withLock { $0.transceivers } }
-    var senders: [RTCRtpSender] { transceivers.map(\.sender) }
-    var receivers: [RTCRtpReceiver] { transceivers.map(\.receiver) }
-    var signalingState: RTCSignalingState { state.withLock { $0.signaling } }
-    var iceGatheringState: RTCIceGatheringState { state.withLock { $0.gathering } }
-    var iceConnectionState: RTCIceConnectionState { state.withLock { $0.ice } }
-    var connectionState: RTCPeerConnectionState { state.withLock { $0.connection } }
-    var localDescription: RTCSessionDescription? { state.withLock { $0.pending.local ?? $0.stable.local } }
-    var remoteDescription: RTCSessionDescription? { state.withLock { $0.pending.remote ?? $0.stable.remote } }
+    var transceivers: [EngineMediaTransceiver] { state.withLock { $0.transceivers } }
+    var senders: [EngineMediaSender] { transceivers.map(\.sender) }
+    var receivers: [EngineMediaReceiver] { transceivers.map(\.receiver) }
+    var signalingState: EngineSignalingState { state.withLock { $0.signaling } }
+    var iceGatheringState: EngineIceGatheringState { state.withLock { $0.gathering } }
+    var iceConnectionState: EngineIceConnectionState { state.withLock { $0.ice } }
+    var connectionState: EnginePeerConnectionState { state.withLock { $0.connection } }
+    var localDescription: EngineSessionDescription? { state.withLock { $0.pending.local ?? $0.stable.local } }
+    var remoteDescription: EngineSessionDescription? { state.withLock { $0.pending.remote ?? $0.stable.remote } }
 
     // MARK: Tracks
 
     /// Sends `track` on a transceiver that has never sent, or on a new one (RFC 8829
     /// section 5.2.3). Nil once closed.
-    func add(_ track: RTCMediaStreamTrack, streamIds: [String]) -> RTCRtpSender? {
-        let type: RTCRtpMediaType = track is RTCAudioTrack ? .audio : .video
-        let transceiver: RTCRtpTransceiver? = state.withLock { state in
+    func add(_ track: EngineMediaTrack, streamIds: [String]) -> EngineMediaSender? {
+        let type: EngineMediaKind = track is EngineAudioTrack ? .audio : .video
+        let transceiver: EngineMediaTransceiver? = state.withLock { state in
             guard state.signaling != .closed else { return nil }
             if let free = state.transceivers.first(where: { $0.mediaType == type && $0.sender.track == nil && !$0.state.withLock { $0.hasSent } }) {
-                free.state.withLock { $0.direction = RTCRtpTransceiverDirection(sends: true, receives: $0.direction.receives) }
+                free.state.withLock { $0.direction = EngineMediaDirection(sends: true, receives: $0.direction.receives) }
                 return free
             }
             let isTaken = state.transceivers.contains { $0.sender.senderId == track.trackId }
-            let new = RTCRtpTransceiver(mediaType: type, direction: .sendRecv, senderId: isTaken ? UUID().uuidString : track.trackId,
+            let new = EngineMediaTransceiver(mediaType: type, direction: .sendRecv, senderId: isTaken ? UUID().uuidString : track.trackId,
                                         receiverId: UUID().uuidString, isForTrack: true)
             state.transceivers.append(new)
             return new
@@ -155,24 +155,24 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     /// Stops sending on `sender`, whose transceiver goes on receiving. False when it is
     /// not one of this connection's.
-    func removeTrack(_ sender: RTCRtpSender) -> Bool {
+    func removeTrack(_ sender: EngineMediaSender) -> Bool {
         guard signalingState != .closed, let transceiver = transceivers.first(where: { $0.sender === sender }) else { return false }
         sender.track = nil
-        transceiver.state.withLock { $0.direction = RTCRtpTransceiverDirection(sends: false, receives: $0.direction.receives) }
+        transceiver.state.withLock { $0.direction = EngineMediaDirection(sends: false, receives: $0.direction.receives) }
         return true
     }
 
-    func addTransceiver(of type: RTCRtpMediaType, init options: RTCRtpTransceiverInit = RTCRtpTransceiverInit()) -> RTCRtpTransceiver? {
+    func addTransceiver(of type: EngineMediaKind, init options: EngineMediaTransceiverOptions = EngineMediaTransceiverOptions()) -> EngineMediaTransceiver? {
         addTransceiver(of: type, track: nil, options)
     }
 
     /// A section of its own for `track`, which descriptions name after it.
-    func addTransceiver(with track: RTCMediaStreamTrack, init options: RTCRtpTransceiverInit) -> RTCRtpTransceiver? {
-        addTransceiver(of: track is RTCAudioTrack ? .audio : .video, track: track, options)
+    func addTransceiver(with track: EngineMediaTrack, init options: EngineMediaTransceiverOptions) -> EngineMediaTransceiver? {
+        addTransceiver(of: track is EngineAudioTrack ? .audio : .video, track: track, options)
     }
 
-    private func addTransceiver(of type: RTCRtpMediaType, track: RTCMediaStreamTrack?, _ options: RTCRtpTransceiverInit) -> RTCRtpTransceiver? {
-        let transceiver = RTCRtpTransceiver(mediaType: type, direction: options.direction, senderId: track?.trackId ?? UUID().uuidString,
+    private func addTransceiver(of type: EngineMediaKind, track: EngineMediaTrack?, _ options: EngineMediaTransceiverOptions) -> EngineMediaTransceiver? {
+        let transceiver = EngineMediaTransceiver(mediaType: type, direction: options.direction, senderId: track?.trackId ?? UUID().uuidString,
                                             receiverId: UUID().uuidString, isForTrack: false)
         transceiver.sender.track = track
         transceiver.sender.streamIds = options.streamIds
@@ -185,14 +185,14 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     // MARK: Negotiation
 
-    func offer(for constraints: RTCMediaConstraints) async throws -> RTCSessionDescription {
+    func offer(for constraints: EngineMediaConstraints) async throws -> EngineSessionDescription {
         try await inTurn { [self] in
             let engine = try await engine()
-            guard [.stable, .haveLocalOffer].contains(signalingState) else { throw RTCEngineError.wrongState(signalingState) }
-            receive(.audio, constraints.flag(kRTCMediaConstraintsOfferToReceiveAudio))
-            receive(.video, constraints.flag(kRTCMediaConstraintsOfferToReceiveVideo))
+            guard [.stable, .haveLocalOffer].contains(signalingState) else { throw EngineError.wrongState(signalingState) }
+            receive(.audio, constraints.flag(kEngineMediaConstraintsOfferToReceiveAudio))
+            receive(.video, constraints.flag(kEngineMediaConstraintsOfferToReceiveVideo))
             let (open, isFirst) = state.withLock { ($0.openOffer, $0.stable.local == nil) }
-            let restarts = constraints.flag(kRTCMediaConstraintsIceRestart) == true && !isFirst
+            let restarts = constraints.flag(kEngineMediaConstraintsIceRestart) == true && !isFirst
             let hasNew = transceivers.contains { $0.state.withLock { $0.engine } == nil }
             if let open, !restarts, !hasNew {
                 return await prepare(.offer, from: Self.adding(state.withLock { $0.candidates }, to: open))
@@ -208,17 +208,17 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
         }
     }
 
-    func answer(for constraints: RTCMediaConstraints) async throws -> RTCSessionDescription {
+    func answer(for constraints: EngineMediaConstraints) async throws -> EngineSessionDescription {
         try await inTurn { [self] in
             let engine = try await engine()
-            guard signalingState == .haveRemoteOffer else { throw RTCEngineError.wrongState(signalingState) }
+            guard signalingState == .haveRemoteOffer else { throw EngineError.wrongState(signalingState) }
             try await handOver(transceivers.filter { $0.state.withLock { $0.engine } != nil }, to: engine)
             state.withLock { $0.held = $0.held ?? [] }
             return await prepare(.answer, from: try await engine.setLocalProvisionalAnswer().sdp)
         }
     }
 
-    func setLocalDescription(_ description: RTCSessionDescription) async throws {
+    func setLocalDescription(_ description: EngineSessionDescription) async throws {
         try await inTurn { [self] in
             let engine = try await engine()
             let signaling = signalingState
@@ -237,18 +237,18 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
                 await readMids()
                 settle(.stable) { $0.pending = (nil, nil); $0.openOffer = nil; $0.prepared = nil }
             default:
-                throw RTCEngineError.wrongState(signaling)
+                throw EngineError.wrongState(signaling)
             }
             if description.type != .rollback { startGathering() }
             release()
         }
     }
 
-    func setRemoteDescription(_ description: RTCSessionDescription) async throws {
+    func setRemoteDescription(_ description: EngineSessionDescription) async throws {
         try await inTurn { [self] in
             let engine = try await engine()
             let signaling = signalingState
-            let sections = RTCSdpSection.sections(of: description.sdp)
+            let sections = EngineSdpSection.sections(of: description.sdp)
             switch (description.type, signaling) {
             case (.offer, .stable):
                 try await handOver(transceiversForOffer(sections), to: engine)
@@ -264,13 +264,13 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
                 settle(.stable) { $0.stable = ($0.pending.local, description); $0.pending = (nil, nil); $0.openOffer = nil }
                 noteSending()
             default:
-                throw RTCEngineError.wrongState(signaling)
+                throw EngineError.wrongState(signaling)
             }
             noteReceiving(sections)
         }
     }
 
-    func add(_ candidate: RTCIceCandidate) async throws {
+    func add(_ candidate: EngineIceCandidate) async throws {
         try await inTurn { [self] in
             let engine = try await engine()
             guard !candidate.sdp.isEmpty else { return await engine.endOfRemoteCandidates() }
@@ -287,8 +287,8 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
             return state.delegate
         }
         tearDown()
-        delegate?.peerConnection(self, didChange: RTCIceConnectionState.closed)
-        delegate?.peerConnection(self, didChange: RTCSignalingState.closed)
+        delegate?.peerConnection(self, didChange: EngineIceConnectionState.closed)
+        delegate?.peerConnection(self, didChange: EngineSignalingState.closed)
     }
 
     private func tearDown() {
@@ -301,7 +301,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
             transceiver.sender.detach()
             transceiver.receiver.detach()
         }
-        RTCCallAudio.shared.end(for: ObjectIdentifier(self))
+        EngineAudio.shared.end(for: ObjectIdentifier(self))
         if let engine { Task { await engine.close() } }
     }
 
@@ -322,7 +322,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
     /// SwiftRTC's connection, made with the first negotiation call: its servers' names
     /// are looked up first.
     private func engine() async throws -> PeerConnection {
-        guard signalingState != .closed else { throw RTCEngineError.closed }
+        guard signalingState != .closed else { throw EngineError.closed }
         if let engine = state.withLock({ $0.engine }) { return engine }
         var options = PeerConnection.Configuration()
         // Post-quantum with a peer that has it; an SFU on Google's WebRTC may not.
@@ -335,7 +335,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
         options.audioLevels = true
         options.logger = Logger(label: "[SwiftRTC]", factory: { NeedleTailLogHandler(label: $0) })
         if configuration.requiresFrameEncryption {
-            options.frameEncryption = RTCFrameCryptorKeyProvider.cipherSuite
+            options.frameEncryption = EngineFrameCryptorKeyProvider.cipherSuite
             options.usesFrameCryptors = true
             options.frameEncryptionFormat = .insideCodec
         }
@@ -371,7 +371,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
         guard isClosed else { return engine }
         events.cancel()
         await engine.close()
-        throw RTCEngineError.closed
+        throw EngineError.closed
     }
 
     /// Tells SwiftRTC and the session when the device changes network (Wi-Fi to cellular, say),
@@ -404,22 +404,22 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     /// `OfferToReceiveAudio` and `OfferToReceiveVideo`: false takes the receiving side
     /// away, true makes sure one transceiver receives.
-    private func receive(_ type: RTCRtpMediaType, _ wanted: Bool?) {
+    private func receive(_ type: EngineMediaKind, _ wanted: Bool?) {
         guard let wanted else { return }
         let receiving = transceivers.filter { $0.mediaType == type && $0.direction.receives }
         if !wanted {
             for transceiver in receiving {
-                transceiver.state.withLock { $0.direction = RTCRtpTransceiverDirection(sends: $0.direction.sends, receives: false) }
+                transceiver.state.withLock { $0.direction = EngineMediaDirection(sends: $0.direction.sends, receives: false) }
             }
         } else if receiving.isEmpty {
-            let options = RTCRtpTransceiverInit()
+            let options = EngineMediaTransceiverOptions()
             options.direction = .recvOnly
             _ = addTransceiver(of: type, init: options)
         }
     }
 
     /// Gives SwiftRTC the transceivers it does not have yet and every direction as it is now.
-    private func handOver(_ transceivers: [RTCRtpTransceiver], to engine: PeerConnection) async throws {
+    private func handOver(_ transceivers: [EngineMediaTransceiver], to engine: PeerConnection) async throws {
         for transceiver in transceivers {
             let (known, direction) = transceiver.state.withLock { ($0.engine, $0.direction) }
             if let known {
@@ -430,7 +430,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
         }
     }
 
-    private func attach(_ engine: Transceiver, to transceiver: RTCRtpTransceiver) {
+    private func attach(_ engine: Transceiver, to transceiver: EngineMediaTransceiver) {
         transceiver.state.withLock { $0.engine = engine }
         transceiver.sender.attach(engine)
         transceiver.receiver.attach(engine, playout: playout)
@@ -438,7 +438,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     /// Those a peer's offer may take: the ones already negotiated, and the ones made for a
     /// track when the offer has a new section that receives their kind (RFC 8829 section 5.10).
-    private func transceiversForOffer(_ sections: [RTCSdpSection]) -> [RTCRtpTransceiver] {
+    private func transceiversForOffer(_ sections: [EngineSdpSection]) -> [EngineMediaTransceiver] {
         let all = transceivers, known = Set(all.map(\.mid))
         let open = sections.filter { !known.contains($0.mid) && $0.direction.receives }
         return all.filter { transceiver in
@@ -449,12 +449,12 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     /// Transceivers SwiftRTC made for sections of the peer's offer. Each receiver is named
     /// after the track the peer sends there.
-    private func adoptNewTransceivers(of engine: PeerConnection, sections: [RTCSdpSection]) async {
+    private func adoptNewTransceivers(of engine: PeerConnection, sections: [EngineSdpSection]) async {
         guard let snapshot = await engine.stateUpdates().first(where: { _ in true }) else { return }
         let known = Set(transceivers.compactMap { $0.state.withLock { $0.engine.map(ObjectIdentifier.init) } })
         for new in snapshot.transceivers where !known.contains(ObjectIdentifier(new.transceiver)) {
             guard let section = sections.first(where: { $0.mid == new.mid }), !section.isRejected else { continue }
-            let transceiver = RTCRtpTransceiver(mediaType: new.kind == .audio ? .audio : .video, direction: .recvOnly, senderId: UUID().uuidString,
+            let transceiver = EngineMediaTransceiver(mediaType: new.kind == .audio ? .audio : .video, direction: .recvOnly, senderId: UUID().uuidString,
                                                 receiverId: section.trackId ?? UUID().uuidString, isForTrack: false)
             attach(new.transceiver, to: transceiver)
             state.withLock { $0.transceivers.append(transceiver) }
@@ -471,23 +471,23 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     /// What a section says about this side.
     struct LocalSide {
-        var direction: RTCRtpTransceiverDirection
+        var direction: EngineMediaDirection
         var trackId: String
         var streamIds: [String]
     }
 
     /// Keeps SwiftRTC's description until the caller applies it. This side's tracks go by
     /// their own names in it: SwiftRTC takes names of 64 characters at most.
-    private func prepare(_ type: RTCSdpType, from sdp: String) async -> RTCSessionDescription {
+    private func prepare(_ type: EngineSdpType, from sdp: String) async -> EngineSessionDescription {
         // An answer's directions are SwiftRTC's: they depend on the offer.
-        let directions = type == .answer ? Dictionary(RTCSdpSection.sections(of: sdp).map { ($0.mid, $0.direction) }) { first, _ in first } : [:]
+        let directions = type == .answer ? Dictionary(EngineSdpSection.sections(of: sdp).map { ($0.mid, $0.direction) }) { first, _ in first } : [:]
         var sides: [String: LocalSide] = [:]
         for transceiver in transceivers {
             guard let mid = await transceiver.state.withLock({ $0.engine })?.mid else { continue }
             sides[mid] = LocalSide(direction: directions[mid] ?? transceiver.direction, trackId: transceiver.sender.senderId,
                                    streamIds: transceiver.sender.streamIds)
         }
-        let description = RTCSessionDescription(type: type, sdp: Self.writing(sides, into: sdp))
+        let description = EngineSessionDescription(type: type, sdp: Self.writing(sides, into: sdp))
         state.withLock { $0.prepared = description }
         return description
     }
@@ -530,9 +530,9 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
     }
 
     /// Puts the directions of the prepared description, as the caller edited it, into effect.
-    private func apply(_ description: RTCSessionDescription, to engine: PeerConnection) async throws {
-        guard let prepared = state.withLock({ $0.prepared }), prepared.type == description.type else { throw RTCEngineError.noOffer }
-        let edited = RTCSdpSection.sections(of: description.sdp)
+    private func apply(_ description: EngineSessionDescription, to engine: PeerConnection) async throws {
+        guard let prepared = state.withLock({ $0.prepared }), prepared.type == description.type else { throw EngineError.noOffer }
+        let edited = EngineSdpSection.sections(of: description.sdp)
         await readMids()
         for transceiver in transceivers {
             guard let section = edited.first(where: { $0.mid == transceiver.mid }), let known = transceiver.state.withLock({ $0.engine }) else { continue }
@@ -543,8 +543,8 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     // MARK: Reports
 
-    private func settle(_ signaling: RTCSignalingState, _ change: (inout State) -> Void) {
-        let delegate: (any RTCPeerConnectionDelegate)? = state.withLock { state in
+    private func settle(_ signaling: EngineSignalingState, _ change: (inout State) -> Void) {
+        let delegate: (any EnginePeerConnectionDelegate)? = state.withLock { state in
             guard state.signaling != .closed else { return nil }
             change(&state)
             guard state.signaling != signaling else { return nil }
@@ -555,12 +555,12 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
     }
 
     private func startGathering() {
-        let delegate = state.withLock { state -> (any RTCPeerConnectionDelegate)? in
+        let delegate = state.withLock { state -> (any EnginePeerConnectionDelegate)? in
             guard state.gathering == .new else { return nil }
             state.gathering = .gathering
             return state.delegate
         }
-        delegate?.peerConnection(self, didChange: RTCIceGatheringState.gathering)
+        delegate?.peerConnection(self, didChange: EngineIceGatheringState.gathering)
     }
 
     /// Passes on what was held back while a description was prepared.
@@ -582,13 +582,13 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
         case .candidate(let text):
             state.withLock { $0.candidates.append(text) }
             // Everything is bundled on the first section.
-            let mid = localDescription.flatMap { RTCSdpSection.sections(of: $0.sdp).first?.mid }
-            delegate?.peerConnection(self, didGenerate: RTCIceCandidate(sdp: "candidate:" + text, sdpMLineIndex: 0, sdpMid: mid))
+            let mid = localDescription.flatMap { EngineSdpSection.sections(of: $0.sdp).first?.mid }
+            delegate?.peerConnection(self, didGenerate: EngineIceCandidate(sdp: "candidate:" + text, sdpMLineIndex: 0, sdpMid: mid))
         case .gathered:
             state.withLock { $0.gathering = .complete }
-            delegate?.peerConnection(self, didChange: RTCIceGatheringState.complete)
+            delegate?.peerConnection(self, didChange: EngineIceGatheringState.complete)
         case .connection(let new):
-            let (ice, connection): (RTCIceConnectionState, RTCPeerConnectionState)
+            let (ice, connection): (EngineIceConnectionState, EnginePeerConnectionState)
             switch new {
             case .new: return
             case .connecting: (ice, connection) = (.checking, .connecting)
@@ -597,7 +597,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
             case .closed: (ice, connection) = (.closed, .closed)
             }
             state.withLock { ($0.ice, $0.connection) = (ice, connection) }
-            if ice == .connected, transceivers.contains(where: { $0.mediaType == .audio }) { RTCCallAudio.shared.begin(for: self) }
+            if ice == .connected, transceivers.contains(where: { $0.mediaType == .audio }) { EngineAudio.shared.begin(for: self) }
             delegate?.peerConnection(self, didChange: ice)
             delegate?.peerConnection(self, didChangeStandardizedIceConnectionState: ice)
         case .dataChannel(let channel):
@@ -614,10 +614,10 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
 
     /// Announces the tracks and streams the peer began to send with a description, and those
     /// that ended (RFC 8829 section 5.10).
-    private func noteReceiving(_ sections: [RTCSdpSection]) {
-        var started: [(RTCRtpTransceiver, [RTCMediaStream])] = []
-        var ended: [RTCRtpReceiver] = []
-        var streams: [String: RTCMediaStream] = [:]
+    private func noteReceiving(_ sections: [EngineSdpSection]) {
+        var started: [(EngineMediaTransceiver, [EngineMediaStream])] = []
+        var ended: [EngineMediaReceiver] = []
+        var streams: [String: EngineMediaStream] = [:]
         let old = state.withLock { $0.remoteStreams }
         // A section that is rejected is gone for good, and so is one whose place another has
         // taken. Its track goes, or it would be found in place of a later one by the same name.
@@ -645,7 +645,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
                 if wasReceiving { ended.append(transceiver.receiver) }
                 continue
             }
-            for id in section.streamIds where streams[id] == nil { streams[id] = old[id] ?? RTCMediaStream(streamId: id) }
+            for id in section.streamIds where streams[id] == nil { streams[id] = old[id] ?? EngineMediaStream(streamId: id) }
             if !wasReceiving { started.append((transceiver, section.streamIds.compactMap { streams[$0] })) }
         }
         let delegate = state.withLock { state in
@@ -664,14 +664,14 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
     // MARK: Statistics
 
     /// The counters `RTCSession` reads, under the names of the W3C's WebRTC statistics.
-    func statistics(completionHandler: @escaping @Sendable (RTCStatisticsReport) -> Void) {
+    func statistics(completionHandler: @escaping @Sendable (EngineStatisticsReport) -> Void) {
         Task { completionHandler(await report()) }
     }
 
-    private func report() async -> RTCStatisticsReport {
-        guard let engine = state.withLock({ $0.engine }) else { return RTCStatisticsReport(statistics: [:]) }
+    private func report() async -> EngineStatisticsReport {
+        guard let engine = state.withLock({ $0.engine }) else { return EngineStatisticsReport(statistics: [:]) }
         let counts = await engine.statistics()
-        var entries: [RTCStatistics] = []
+        var entries: [EngineStatistics] = []
         for stream in counts.streams {
             guard let transceiver = transceivers.first(where: { $0.state.withLock { $0.engine } === stream.transceiver }) else { continue }
             var common: [String: NSObject] = ["kind": NSString(string: stream.kind.rawValue), "mid": NSString(string: stream.mid ?? ""), "transportId": NSString(string: "transport")]
@@ -687,7 +687,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
                 // the ones that did not open, and those held back after a loss until a keyframe.
                 values["framesReceived"] = NSNumber(value: stream.framesDelivered)
                 values["framesDecoded"] = NSNumber(value: transceiver.receiver.framesDecoded)
-                entries.append(RTCStatistics(id: "in-\(stream.mid ?? "")", type: "inbound-rtp", values: values))
+                entries.append(EngineStatistics(id: "in-\(stream.mid ?? "")", type: "inbound-rtp", values: values))
             }
             if let outbound = stream.outbound {
                 var values = common
@@ -697,7 +697,7 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
                 values["bytesSent"] = NSNumber(value: outbound.bytesSent)
                 values["framesSent"] = NSNumber(value: outbound.framesSent)
                 values["framesEncoded"] = NSNumber(value: await transceiver.sender.framesEncoded)
-                entries.append(RTCStatistics(id: "out-\(stream.mid ?? "")", type: "outbound-rtp", values: values))
+                entries.append(EngineStatistics(id: "out-\(stream.mid ?? "")", type: "outbound-rtp", values: values))
             }
         }
         if connectionState == .connected {
@@ -706,15 +706,15 @@ class RTCPeerConnection: NSObject, @unchecked Sendable {
                 "availableOutgoingBitrate": NSNumber(value: counts.transport.availableOutgoingBitrate),
             ]
             if let time = counts.transport.roundTripTime { pair["currentRoundTripTime"] = NSNumber(value: time / .seconds(1)) }
-            entries.append(RTCStatistics(id: "pair", type: "candidate-pair", values: pair))
-            entries.append(RTCStatistics(id: "transport", type: "transport", values: ["dtlsState": NSString(string: "connected")]))
+            entries.append(EngineStatistics(id: "pair", type: "candidate-pair", values: pair))
+            entries.append(EngineStatistics(id: "transport", type: "transport", values: ["dtlsState": NSString(string: "connected")]))
         }
-        return RTCStatisticsReport(statistics: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) }))
+        return EngineStatisticsReport(statistics: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) }))
     }
 }
 
 extension MediaDirection {
-    fileprivate init(_ direction: RTCRtpTransceiverDirection) {
+    fileprivate init(_ direction: EngineMediaDirection) {
         self = switch direction {
         case .sendRecv: .sendrecv
         case .sendOnly: .sendonly
@@ -724,12 +724,12 @@ extension MediaDirection {
     }
 }
 
-struct RTCStatistics: @unchecked Sendable {
+struct EngineStatistics: @unchecked Sendable {
     let id: String
     let type: String
     let values: [String: NSObject]
 }
 
-struct RTCStatisticsReport: Sendable {
-    let statistics: [String: RTCStatistics]
+struct EngineStatisticsReport: Sendable {
+    let statistics: [String: EngineStatistics]
 }

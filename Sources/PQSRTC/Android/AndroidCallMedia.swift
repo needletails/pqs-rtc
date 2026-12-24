@@ -17,7 +17,7 @@
 import Foundation
 
 /// A video track as the Kotlin views know it. The call behind it is Swift
-/// (`RTCVideoTrack.surface`); two of these are the same track only when they are the same
+/// (`EngineVideoTrack.surface`); two of these are the same track only when they are the same
 /// object.
 public final class AndroidVideoTrack: @unchecked Sendable {
     public let trackId: String

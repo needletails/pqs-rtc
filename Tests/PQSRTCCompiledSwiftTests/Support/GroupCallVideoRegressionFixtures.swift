@@ -127,7 +127,7 @@ enum GroupCallVideoRegressionFixtures {
 
 enum SDPTestHelpers {
     /// Parses `a=` direction for a video section with the given mid. Kept local so tests do not
-    /// depend on ``RTCSdpDiagnostics`` (which may be unavailable under Skip transpile / non-WebRTC builds).
+    /// depend on ``EngineSdpDiagnostics`` (which may be unavailable under Skip transpile / non-WebRTC builds).
     static func videoDirection(forMid mid: String, in sdp: String) -> String? {
         let normalized = sdp
             .replacingOccurrences(of: "\r\n", with: "\n")

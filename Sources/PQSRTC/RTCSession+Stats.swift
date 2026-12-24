@@ -565,7 +565,7 @@ extension RTCSession {
                 var captureInfo = "captureTelemetry=unavailable"
                 var captureAppearsStale = false
 #if os(iOS) || os(macOS)
-                var staleCaptureWrapper: RTCVideoCaptureWrapper?
+                var staleCaptureWrapper: EngineVideoCaptureWrapper?
 #endif
                 if let connection = await connectionManager.findConnection(with: connectionId),
                    let wrapper = connection.rtcVideoCaptureWrapper {
@@ -679,7 +679,7 @@ extension RTCSession {
     
     // MARK: - Stats helpers
     
-    private func collectStats(peerConnection: RTCPeerConnection) async -> RTCStatisticsReport {
+    private func collectStats(peerConnection: EnginePeerConnection) async -> EngineStatisticsReport {
         await withCheckedContinuation { continuation in
             peerConnection.statistics { report in
                 continuation.resume(returning: report)
@@ -687,7 +687,7 @@ extension RTCSession {
         }
     }
 
-    private func compactRtpStatsDetails(report: RTCStatisticsReport) -> String {
+    private func compactRtpStatsDetails(report: EngineStatisticsReport) -> String {
         func string(_ any: Any?) -> String? {
             if let s = any as? String { return s }
             if let n = any as? NSNumber { return n.stringValue }
@@ -877,7 +877,7 @@ extension RTCSession {
         for transceiver in current.peerConnection.transceivers where transceiver.mediaType == .video {
             let mid = transceiver.mid.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !mid.isEmpty,
-                  let track = transceiver.receiver.track as? RTCVideoTrack,
+                  let track = transceiver.receiver.track as? EngineVideoTrack,
                   cameraTrackIds.contains(track.trackId)
             else { continue }
             cameraMids.insert(mid)
@@ -1105,7 +1105,7 @@ extension RTCSession {
         guard connectsToServer(connection) else { return }
         // Don't run if this call isn't using video (or video sender isn't present).
         guard connection.call.supportsVideo else { return }
-        guard connection.peerConnection.senders.contains(where: { $0.track?.kind == kRTCMediaStreamTrackKindVideo }) else { return }
+        guard connection.peerConnection.senders.contains(where: { $0.track?.kind == kEngineMediaTrackKindVideo }) else { return }
 
         logger.log(level: .info, message: "Starting adaptive video send loop for connectionId=\(normalizedId)")
 
@@ -1115,7 +1115,7 @@ extension RTCSession {
             while !Task.isCancelled {
                 guard let current = await self.connectionManager.findConnection(with: normalizedId) else { break }
                 if !current.call.supportsVideo { break }
-                if !current.peerConnection.senders.contains(where: { $0.track?.kind == kRTCMediaStreamTrackKindVideo }) { break }
+                if !current.peerConnection.senders.contains(where: { $0.track?.kind == kEngineMediaTrackKindVideo }) { break }
 
                 let report = await self.collectStats(peerConnection: current.peerConnection)
 
@@ -1239,7 +1239,7 @@ extension RTCSession {
     ///
     /// `reason` is included for correlation (e.g. "periodic", "afterAttachRemoteRenderer").
     /// This is intentionally low-volume and always available in release builds for black-video triage.
-    private func logRtpEgressSnapshot(connectionId: String, report: RTCStatisticsReport, reason: String? = nil) async {
+    private func logRtpEgressSnapshot(connectionId: String, report: EngineStatisticsReport, reason: String? = nil) async {
         // Aggregate outbound + inbound RTP.
         var audioPacketsSent: Int64 = 0
         var audioBytesSent: Int64 = 0
@@ -1271,8 +1271,8 @@ extension RTCSession {
         }
         
         // Candidate pair + DTLS state snapshot.
-        var selectedPair: RTCStatistics?
-        var transport: RTCStatistics?
+        var selectedPair: EngineStatistics?
+        var transport: EngineStatistics?
         
         for (_, stat) in report.statistics {
             if stat.type == "outbound-rtp" {

@@ -1,5 +1,5 @@
 //
-//  RTCVideoFrame.swift
+//  EngineVideoFrame.swift
 //  pqs-rtc
 //
 //  Copyright (c) 2026 NeedleTails Organization.
@@ -18,17 +18,17 @@ import SwiftRTC
 #if !os(Android)
 import CoreVideo
 
-enum RTCVideoRotation: Int, Sendable {
+enum EngineVideoRotation: Int, Sendable {
     case _0 = 0, _90 = 90, _180 = 180, _270 = 270
 }
 
-protocol RTCVideoFrameBuffer: AnyObject, Sendable {
+protocol EngineVideoFrameBuffer: AnyObject, Sendable {
     var width: Int32 { get }
     var height: Int32 { get }
-    func toI420() -> any RTCI420BufferProtocol
+    func toI420() -> any EngineI420BufferProtocol
 }
 
-protocol RTCI420BufferProtocol: RTCVideoFrameBuffer {
+protocol EngineI420BufferProtocol: EngineVideoFrameBuffer {
     var chromaWidth: Int32 { get }
     var chromaHeight: Int32 { get }
     var strideY: Int32 { get }
@@ -41,7 +41,7 @@ protocol RTCI420BufferProtocol: RTCVideoFrameBuffer {
 
 /// A picture as three planes. It owns its memory, which nothing changes once the buffer
 /// has been handed on.
-class RTCI420Buffer: NSObject, RTCI420BufferProtocol, @unchecked Sendable {
+class EngineI420Buffer: NSObject, EngineI420BufferProtocol, @unchecked Sendable {
     let width: Int32
     let height: Int32
     let strideY: Int32
@@ -74,7 +74,7 @@ class RTCI420Buffer: NSObject, RTCI420BufferProtocol, @unchecked Sendable {
     var dataU: UnsafePointer<UInt8> { UnsafePointer(planeU) }
     var dataV: UnsafePointer<UInt8> { UnsafePointer(planeV) }
 
-    func toI420() -> any RTCI420BufferProtocol { self }
+    func toI420() -> any EngineI420BufferProtocol { self }
 
     /// The picture of a SwiftRTC frame, in three planes whatever layout it came in.
     convenience init(_ frame: VideoFrame) {
@@ -83,13 +83,13 @@ class RTCI420Buffer: NSObject, RTCI420BufferProtocol, @unchecked Sendable {
     }
 }
 
-final class RTCMutableI420Buffer: RTCI420Buffer, @unchecked Sendable {
+final class EngineMutableI420Buffer: EngineI420Buffer, @unchecked Sendable {
     var mutableDataY: UnsafeMutablePointer<UInt8> { memory }
     var mutableDataU: UnsafeMutablePointer<UInt8> { planeU }
     var mutableDataV: UnsafeMutablePointer<UInt8> { planeV }
 }
 
-final class RTCCVPixelBuffer: NSObject, RTCVideoFrameBuffer, @unchecked Sendable {
+final class EnginePixelBuffer: NSObject, EngineVideoFrameBuffer, @unchecked Sendable {
     let pixelBuffer: CVPixelBuffer
 
     init(pixelBuffer: CVPixelBuffer) { self.pixelBuffer = pixelBuffer }
@@ -98,18 +98,18 @@ final class RTCCVPixelBuffer: NSObject, RTCVideoFrameBuffer, @unchecked Sendable
     var height: Int32 { Int32(CVPixelBufferGetHeight(pixelBuffer)) }
 
     /// Black for a pixel format SwiftRTC does not read.
-    func toI420() -> any RTCI420BufferProtocol {
-        RTCI420Buffer(VideoFrame(pixelBuffer: pixelBuffer, timestamp: .zero)
+    func toI420() -> any EngineI420BufferProtocol {
+        EngineI420Buffer(VideoFrame(pixelBuffer: pixelBuffer, timestamp: .zero)
             ?? .black(width: Int(width), height: Int(height), format: .i420))
     }
 }
 
-final class RTCVideoFrame: NSObject, Sendable {
-    let buffer: any RTCVideoFrameBuffer
-    let rotation: RTCVideoRotation
+final class EngineVideoFrame: NSObject, Sendable {
+    let buffer: any EngineVideoFrameBuffer
+    let rotation: EngineVideoRotation
     let timeStampNs: Int64
 
-    init(buffer: any RTCVideoFrameBuffer, rotation: RTCVideoRotation, timeStampNs: Int64) {
+    init(buffer: any EngineVideoFrameBuffer, rotation: EngineVideoRotation, timeStampNs: Int64) {
         self.buffer = buffer
         self.rotation = rotation
         self.timeStampNs = timeStampNs
@@ -122,7 +122,7 @@ final class RTCVideoFrame: NSObject, Sendable {
     var encoderFrame: VideoFrame? {
         let timestamp = Duration.nanoseconds(timeStampNs)
         let frame: VideoFrame
-        if let pixels = buffer as? RTCCVPixelBuffer {
+        if let pixels = buffer as? EnginePixelBuffer {
             guard let read = VideoFrame(pixelBuffer: pixels.pixelBuffer, timestamp: timestamp) else { return nil }
             frame = read
         } else {
@@ -140,33 +140,33 @@ final class RTCVideoFrame: NSObject, Sendable {
     }
 
     /// The same picture, shown again after `duration`.
-    func later(by duration: Duration) -> RTCVideoFrame {
-        RTCVideoFrame(buffer: buffer, rotation: rotation, timeStampNs: timeStampNs + Int64(duration / .nanoseconds(1)))
+    func later(by duration: Duration) -> EngineVideoFrame {
+        EngineVideoFrame(buffer: buffer, rotation: rotation, timeStampNs: timeStampNs + Int64(duration / .nanoseconds(1)))
     }
 
     /// A decoded picture. Nil when no pixel buffer could be made for it.
     convenience init?(decoded frame: VideoFrame) {
         guard let pixels = try? frame.makePixelBuffer() else { return nil }
         let (seconds, attoseconds) = frame.timestamp.components
-        self.init(buffer: RTCCVPixelBuffer(pixelBuffer: pixels), rotation: ._0,
+        self.init(buffer: EnginePixelBuffer(pixelBuffer: pixels), rotation: ._0,
                   timeStampNs: seconds * 1_000_000_000 + attoseconds / 1_000_000_000)
     }
 }
 
-protocol RTCVideoCapturerDelegate: AnyObject {
-    func capturer(_ capturer: RTCVideoCapturer, didCapture frame: RTCVideoFrame)
+protocol EngineVideoCapturerDelegate: AnyObject {
+    func capturer(_ capturer: EngineVideoCapturer, didCapture frame: EngineVideoFrame)
 }
 
-class RTCVideoCapturer: NSObject {
-    weak var delegate: (any RTCVideoCapturerDelegate)?
+class EngineVideoCapturer: NSObject {
+    weak var delegate: (any EngineVideoCapturerDelegate)?
 
-    init(delegate: any RTCVideoCapturerDelegate) { self.delegate = delegate }
+    init(delegate: any EngineVideoCapturerDelegate) { self.delegate = delegate }
     override init() {}
 }
 #else
 /// A picture between SwiftRTC and this app's camera, screen and views: upright, and never
 /// changed once made.
-final class RTCVideoFrame: NSObject, Sendable {
+final class EngineVideoFrame: NSObject, Sendable {
     let picture: VideoFrame
 
     init(_ picture: VideoFrame) { self.picture = picture }
@@ -175,16 +175,16 @@ final class RTCVideoFrame: NSObject, Sendable {
     var encoderFrame: VideoFrame? { picture }
 
     /// The same picture, shown again after `duration`.
-    func later(by duration: Duration) -> RTCVideoFrame {
-        RTCVideoFrame(VideoFrame(width: picture.width, height: picture.height, format: picture.format, planes: picture.planes,
+    func later(by duration: Duration) -> EngineVideoFrame {
+        EngineVideoFrame(VideoFrame(width: picture.width, height: picture.height, format: picture.format, planes: picture.planes,
                                  timestamp: picture.timestamp + duration))
     }
 }
 #endif
 
-protocol RTCVideoRenderer: AnyObject, Sendable {
+protocol EngineVideoRenderer: AnyObject, Sendable {
     func setSize(_ size: CGSize)
-    func renderFrame(_ frame: RTCVideoFrame?)
+    func renderFrame(_ frame: EngineVideoFrame?)
 }
 
 extension VideoFrame {

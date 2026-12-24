@@ -94,7 +94,7 @@ public final class NTMTKView: MTKView, BufferToMetalDelegate {
     private var remoteVideoPresentWatchdogTask: Task<Void, Never>?
     /// Strong reference to the active renderer.
     ///
-    /// This must NOT be `weak`. The renderer owns the `RTCVideoRenderWrapper` that the WebRTC
+    /// This must NOT be `weak`. The renderer owns the `EngineVideoRenderWrapper` that the WebRTC
     /// track retains, but the renderer's stream/task lifecycle is tied to the renderer instance.
     /// If this were weak, the renderer could be deallocated immediately after `startRendering()`,
     /// resulting in "track attached, but no frames rendered".

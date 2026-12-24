@@ -533,7 +533,7 @@ actor MetalProcessor {
 
     func createMetalImage(
         fromPixelBuffer pixelBuffer: CVPixelBuffer? = nil,
-        fromI420Buffer i420: RTCI420Buffer? = nil,
+        fromI420Buffer i420: EngineI420Buffer? = nil,
         parentBounds: CGSize,
         scaleInfo: ScaledInfo,
         aspectRatio: CGFloat
@@ -685,7 +685,7 @@ extension MetalProcessor {
         }
     }
 
-    func createi420Texture(from i420Buffer: RTCI420Buffer, device: MTLDevice) throws -> MTLTexture {
+    func createi420Texture(from i420Buffer: EngineI420Buffer, device: MTLDevice) throws -> MTLTexture {
         let yPlane = i420Buffer.dataY
         let uPlane = i420Buffer.dataU
         let vPlane = i420Buffer.dataV

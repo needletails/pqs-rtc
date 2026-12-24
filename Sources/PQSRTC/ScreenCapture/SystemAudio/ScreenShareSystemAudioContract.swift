@@ -25,7 +25,7 @@ import Foundation
 ///
 /// ## Integration strategy (Phase 0 result)
 ///
-/// `RTCCallAudio` hands each microphone buffer to
+/// `EngineAudio` hands each microphone buffer to
 /// `ScreenShareSystemAudioCapturePostProcessor` as writable float channel data
 /// before it goes to the senders. The processor adds buffered system-audio
 /// samples into it. Mixing happens *after* the system's voice processing, so

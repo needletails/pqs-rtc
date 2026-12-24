@@ -17,7 +17,7 @@
 import Foundation
 import Synchronization
 
-enum RTCClientErrors: Error, Sendable {
+enum AndroidRTCClientError: Error, Sendable {
     case peerConnectionError(String)
 }
 
@@ -42,9 +42,9 @@ struct AndroidAdaptiveNetworkStats: Sendable {
 /// The device's camera and screen. Starting one returns at once, and a start that a stop
 /// overtakes comes to nothing.
 protocol AndroidCapture: Sendable {
-    func startCamera(useFrontCamera: Bool, into source: RTCVideoSource)
+    func startCamera(useFrontCamera: Bool, into source: EngineVideoSource)
     func stopCamera()
-    func startScreen(width: Int, height: Int, fps: Int, into source: RTCVideoSource)
+    func startScreen(width: Int, height: Int, fps: Int, into source: EngineVideoSource)
     func stopScreen()
 }
 
@@ -52,22 +52,22 @@ protocol AndroidCapture: Sendable {
 /// and the camera and screen that feed it. Keys and handlers outlive the connection.
 final class AndroidRTCClient: Sendable {
     private struct LocalVideo {
-        let source: RTCVideoSource
-        let track: RTCVideoTrack
+        let source: EngineVideoSource
+        let track: EngineVideoTrack
     }
 
     private struct State {
-        var connection: RTCPeerConnection?
+        var connection: EnginePeerConnection?
         /// The connection's call is ending: no tracks are looked up on it any more.
         var isRetired = false
-        var audio: RTCAudioTrack?
+        var audio: EngineAudioTrack?
         var camera: LocalVideo?
         var screen: LocalVideo?
         var cryptors: AndroidFrameCryptors
     }
 
     private let capture: any AndroidCapture
-    private let factory = RTCPeerConnectionFactory()
+    private let factory = EnginePeerConnectionFactory()
     private let handlers = AndroidFrameCryptorHandlers()
     private let state: Mutex<State>
 
@@ -81,10 +81,10 @@ final class AndroidRTCClient: Sendable {
     /// Makes the connection of a new call or a new attempt, which takes the place of the one
     /// before. A call whose own teardown has not run yet may still have left one here, and
     /// its cryptors: the new senders would go without.
-    func makeConnection(with configuration: RTCConfiguration, delegate: AndroidPeerConnectionDelegate?) throws -> RTCPeerConnection {
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    func makeConnection(with configuration: EnginePeerConnectionConfiguration, delegate: AndroidPeerConnectionDelegate?) throws -> EnginePeerConnection {
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let new = factory.peerConnection(with: configuration, constraints: constraints, delegate: delegate) else {
-            throw RTCClientErrors.peerConnectionError("Failed to create PeerConnection")
+            throw AndroidRTCClientError.peerConnectionError("Failed to create PeerConnection")
         }
         let old = state.withLock { state in
             defer { state.connection = new }
@@ -101,7 +101,7 @@ final class AndroidRTCClient: Sendable {
     ///
     /// `target` is the connection a call's own teardown ends. When a newer one has taken its
     /// place, nothing happens. Nil ends the current one.
-    func resetPeerConnectionForRetry(_ target: RTCPeerConnection? = nil) {
+    func resetPeerConnectionForRetry(_ target: EnginePeerConnection? = nil) {
         let ended: State? = state.withLock { state in
             guard target == nil || target === state.connection else { return nil }
             defer {
@@ -118,54 +118,54 @@ final class AndroidRTCClient: Sendable {
     }
 
     /// Its last states are nobody's business any more: the delegate goes first.
-    private func close(_ connection: RTCPeerConnection?) {
+    private func close(_ connection: EnginePeerConnection?) {
         connection?.delegate = nil
         connection?.close()
     }
 
     /// Stops track lookups on the connection of a call that is ending, or on the current one
     /// when `target` is nil. A newer connection is left alone.
-    func retireCurrentNativePeerConnection(_ target: RTCPeerConnection? = nil) {
+    func retireCurrentNativePeerConnection(_ target: EnginePeerConnection? = nil) {
         state.withLock { state in
             if target == nil || target === state.connection { state.isRetired = true }
         }
     }
 
-    func peerConnectionIsUsableForTrackResolution(_ connection: RTCPeerConnection) -> Bool {
+    func peerConnectionIsUsableForTrackResolution(_ connection: EnginePeerConnection) -> Bool {
         state.withLock { $0.connection === connection && !$0.isRetired } && connection.signalingState != .closed
     }
 
     /// True once media can flow: a late relay fallback is then not needed.
-    func peerConnectionTransportIsEstablished(_ connection: RTCPeerConnection) -> Bool {
+    func peerConnectionTransportIsEstablished(_ connection: EnginePeerConnection) -> Bool {
         peerConnectionIsUsableForTrackResolution(connection) && [.connected, .completed].contains(connection.iceConnectionState)
     }
 
-    private func current() throws -> RTCPeerConnection {
+    private func current() throws -> EnginePeerConnection {
         guard let connection = state.withLock({ $0.connection }) else {
-            throw RTCClientErrors.peerConnectionError("PeerConnection not yet established")
+            throw AndroidRTCClientError.peerConnectionError("PeerConnection not yet established")
         }
         return connection
     }
 
     // MARK: - Negotiation
 
-    func createOffer(constraints: RTCMediaConstraints) async throws -> RTCSessionDescription {
+    func createOffer(constraints: EngineMediaConstraints) async throws -> EngineSessionDescription {
         try await current().offer(for: constraints)
     }
 
-    func createAnswer(constraints: RTCMediaConstraints) async throws -> RTCSessionDescription {
+    func createAnswer(constraints: EngineMediaConstraints) async throws -> EngineSessionDescription {
         try await current().answer(for: constraints)
     }
 
-    func setLocalDescription(_ description: RTCSessionDescription) async throws {
+    func setLocalDescription(_ description: EngineSessionDescription) async throws {
         try await current().setLocalDescription(description)
     }
 
-    func setRemoteDescription(_ description: RTCSessionDescription) async throws {
+    func setRemoteDescription(_ description: EngineSessionDescription) async throws {
         try await current().setRemoteDescription(description)
     }
 
-    func addIceCandidate(_ candidate: RTCIceCandidate) async throws {
+    func addIceCandidate(_ candidate: EngineIceCandidate) async throws {
         try await current().add(candidate)
     }
 
@@ -180,7 +180,7 @@ final class AndroidRTCClient: Sendable {
     }
 
     /// Sends the camera, whose pictures begin with `startLocalVideoCaptureIfNeeded`.
-    func prepareVideoSendRecv(id: String) throws -> RTCVideoTrack {
+    func prepareVideoSendRecv(id: String) throws -> EngineVideoTrack {
         let connection = try current()
         let track = state.withLock { state in
             let camera = state.camera ?? makeVideo(factory.videoSource(), trackId: "video_\(id)")
@@ -191,7 +191,7 @@ final class AndroidRTCClient: Sendable {
         return track
     }
 
-    private func makeVideo(_ source: RTCVideoSource, trackId: String) -> LocalVideo {
+    private func makeVideo(_ source: EngineVideoSource, trackId: String) -> LocalVideo {
         LocalVideo(source: source, track: factory.videoTrack(with: source, trackId: trackId))
     }
 
@@ -230,14 +230,14 @@ final class AndroidRTCClient: Sendable {
     func reserveScreenShareSlot(streamId: String) throws {
         let connection = try current()
         guard connection.transceivers.count(where: { $0.mediaType == .video }) < 2 else { return }
-        let options = RTCRtpTransceiverInit()
+        let options = EngineMediaTransceiverOptions()
         options.direction = .inactive
         options.streamIds = [streamId]
         _ = connection.addTransceiver(of: .video, init: options)
     }
 
     /// Sends the screen and starts capturing it.
-    func prepareScreenShareSendRecv(id: String, width: Int, height: Int, fps: Int) throws -> RTCVideoTrack {
+    func prepareScreenShareSendRecv(id: String, width: Int, height: Int, fps: Int) throws -> EngineVideoTrack {
         let connection = try current()
         let screen = state.withLock { state in
             let screen = state.screen ?? makeVideo(factory.screenSource(), trackId: "screen_\(id)")
@@ -251,11 +251,11 @@ final class AndroidRTCClient: Sendable {
 
     /// Every share of a call goes on the screen's section, the next one after a stop too.
     /// `add` would open a new section for that one: it never takes a transceiver that has sent.
-    private func attachScreen(_ track: RTCVideoTrack, streamId: String, to connection: RTCPeerConnection) {
+    private func attachScreen(_ track: EngineVideoTrack, streamId: String, to connection: EnginePeerConnection) {
         guard !connection.senders.contains(where: { $0.track === track }) else { return }
         let free = connection.transceivers.filter { $0.mediaType == .video }.dropFirst().first { $0.sender.track == nil }
         guard let transceiver = free else {
-            let options = RTCRtpTransceiverInit()
+            let options = EngineMediaTransceiverOptions()
             options.direction = .sendOnly
             options.streamIds = [streamId]
             _ = connection.addTransceiver(with: track, init: options)
@@ -263,7 +263,7 @@ final class AndroidRTCClient: Sendable {
         }
         transceiver.sender.track = track
         transceiver.sender.streamIds = [streamId]
-        transceiver.setDirection(RTCRtpTransceiverDirection(sends: true, receives: transceiver.direction.receives))
+        transceiver.setDirection(EngineMediaDirection(sends: true, receives: transceiver.direction.receives))
     }
 
     /// Stops capturing and takes the screen off its sender, so that the next offer says it
@@ -285,20 +285,20 @@ final class AndroidRTCClient: Sendable {
 
     // MARK: - The other side's tracks
 
-    private func receivers(of connection: RTCPeerConnection, _ isWanted: (RTCRtpTransceiver) -> Bool) -> [RTCRtpReceiver] {
+    private func receivers(of connection: EnginePeerConnection, _ isWanted: (EngineMediaTransceiver) -> Bool) -> [EngineMediaReceiver] {
         guard peerConnectionIsUsableForTrackResolution(connection) else { return [] }
         return connection.transceivers.filter(isWanted).map(\.receiver)
     }
 
-    private func video(_ connection: RTCPeerConnection, mid: String? = nil, where isWanted: (String) -> Bool) -> RTCVideoTrack? {
+    private func video(_ connection: EnginePeerConnection, mid: String? = nil, where isWanted: (String) -> Bool) -> EngineVideoTrack? {
         receivers(of: connection) { mid == nil || $0.mid == mid }
-            .lazy.compactMap { $0.track as? RTCVideoTrack }
+            .lazy.compactMap { $0.track as? EngineVideoTrack }
             .first { $0.readyState == .live && isWanted($0.trackId) }
     }
 
-    private func audio(_ connection: RTCPeerConnection, mid: String? = nil, where isWanted: (String) -> Bool) -> RTCAudioTrack? {
+    private func audio(_ connection: EnginePeerConnection, mid: String? = nil, where isWanted: (String) -> Bool) -> EngineAudioTrack? {
         receivers(of: connection) { mid == nil || $0.mid == mid }
-            .lazy.compactMap { $0.track as? RTCAudioTrack }
+            .lazy.compactMap { $0.track as? EngineAudioTrack }
             .first { isWanted($0.trackId) }
     }
 
@@ -308,37 +308,37 @@ final class AndroidRTCClient: Sendable {
         return mid.isEmpty ? nil : mid
     }
 
-    func getRemoteVideoTrack(peerConnection: RTCPeerConnection) -> RTCVideoTrack? {
+    func getRemoteVideoTrack(peerConnection: EnginePeerConnection) -> EngineVideoTrack? {
         video(peerConnection) { !$0.hasPrefix("screen_") }
     }
 
-    func getRemoteVideoTrackById(peerConnection: RTCPeerConnection, trackId: String) -> RTCVideoTrack? {
+    func getRemoteVideoTrackById(peerConnection: EnginePeerConnection, trackId: String) -> EngineVideoTrack? {
         video(peerConnection) { $0 == trackId }
     }
 
-    func getRemoteVideoTrackByMid(peerConnection: RTCPeerConnection, mid: String) -> RTCVideoTrack? {
+    func getRemoteVideoTrackByMid(peerConnection: EnginePeerConnection, mid: String) -> EngineVideoTrack? {
         trimmed(mid).flatMap { video(peerConnection, mid: $0) { !$0.hasPrefix("screen_") } }
     }
 
-    func getRemoteAudioTrackById(peerConnection: RTCPeerConnection, trackId: String) -> RTCAudioTrack? {
+    func getRemoteAudioTrackById(peerConnection: EnginePeerConnection, trackId: String) -> EngineAudioTrack? {
         audio(peerConnection) { $0 == trackId }
     }
 
-    func getRemoteAudioTrackByMid(peerConnection: RTCPeerConnection, mid: String) -> RTCAudioTrack? {
+    func getRemoteAudioTrackByMid(peerConnection: EnginePeerConnection, mid: String) -> EngineAudioTrack? {
         trimmed(mid).flatMap { audio(peerConnection, mid: $0) { _ in true } }
     }
 
-    func getRemoteScreenVideoTrack(peerConnection: RTCPeerConnection) -> RTCVideoTrack? {
+    func getRemoteScreenVideoTrack(peerConnection: EnginePeerConnection) -> EngineVideoTrack? {
         video(peerConnection) { $0.hasPrefix("screen_") }
     }
 
-    func getRemoteScreenVideoTrackById(peerConnection: RTCPeerConnection, trackId: String) -> RTCVideoTrack? {
+    func getRemoteScreenVideoTrackById(peerConnection: EnginePeerConnection, trackId: String) -> EngineVideoTrack? {
         video(peerConnection) { $0 == trackId }
     }
 
     /// A receiver keeps the name it was made with, which a section reserved before the share
     /// does not have from the screen. The description says which section is the screen's.
-    func getRemoteScreenVideoTrackByMid(peerConnection: RTCPeerConnection, mid: String) -> RTCVideoTrack? {
+    func getRemoteScreenVideoTrackByMid(peerConnection: EnginePeerConnection, mid: String) -> EngineVideoTrack? {
         trimmed(mid).flatMap { video(peerConnection, mid: $0) { _ in true } }
     }
 
@@ -413,13 +413,13 @@ final class AndroidRTCClient: Sendable {
         state.withLock { $0.cryptors.hasAudioReceiver(for: participant) }
     }
 
-    func holdRemoteAudioUntilCryptorAttached(_ receiver: RTCRtpReceiver) {
+    func holdRemoteAudioUntilCryptorAttached(_ receiver: EngineMediaReceiver) {
         state.withLock { $0.cryptors.holdUntilAttached(receiver) }
     }
 
     // MARK: - Statistics
 
-    private func statistics() async -> [RTCStatistics]? {
+    private func statistics() async -> [EngineStatistics]? {
         guard let connection = state.withLock({ $0.connection }) else { return nil }
         let report = await withCheckedContinuation { continuation in
             connection.statistics { continuation.resume(returning: $0) }
@@ -444,7 +444,7 @@ final class AndroidRTCClient: Sendable {
     }
 }
 
-extension RTCStatistics {
+extension EngineStatistics {
     fileprivate var isInboundVideo: Bool { type == "inbound-rtp" && values["kind"] as? NSString == "video" }
     fileprivate func count(_ name: String) -> Int64 { (values[name] as? NSNumber)?.int64Value ?? 0 }
 }

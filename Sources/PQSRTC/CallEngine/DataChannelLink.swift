@@ -74,13 +74,13 @@ public actor DataChannelLink {
 
     /// Takes the other device's answer to this side's offer. The channel opens soon after.
     public func accept(_ answer: Data) async throws {
-        guard let connection else { throw RTCEngineError.noOffer }
+        guard let connection else { throw EngineError.noOffer }
         try await connection.setRemoteDescription(.init(type: .answer, sdp: String(decoding: answer, as: UTF8.self)))
     }
 
     /// Sends `frame`, and throws when the channel isn't open.
     public func send(_ frame: Data) async throws {
-        guard isOpen, let channel else { throw RTCEngineError.closed }
+        guard isOpen, let channel else { throw EngineError.closed }
         try await channel.send(ByteBuffer(bytes: frame))
     }
 
@@ -111,7 +111,7 @@ public actor DataChannelLink {
     }
 
     private func connect() async throws -> PeerConnection {
-        guard !isClosed, connection == nil else { throw RTCEngineError.closed }
+        guard !isClosed, connection == nil else { throw EngineError.closed }
         var configuration = PeerConnection.Configuration()
         configuration.addresses = addresses
         configuration.videoCodecs = []
@@ -125,7 +125,7 @@ public actor DataChannelLink {
                 logger.warning("STUN server left out", metadata: ["url": "\(server)", "error": "\(error)"])
             }
         }
-        guard !isClosed, connection == nil else { throw RTCEngineError.closed }
+        guard !isClosed, connection == nil else { throw EngineError.closed }
         let connection = try PeerConnection(configuration: configuration)
         self.connection = connection
         readers.append(Task { [weak self, events = connection.events] in

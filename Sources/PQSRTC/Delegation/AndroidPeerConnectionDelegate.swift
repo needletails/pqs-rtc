@@ -21,7 +21,7 @@ import NeedleTailLogger
 import Synchronization
 
 /// Turns one connection's reports into the session's notifications.
-final class AndroidPeerConnectionDelegate: RTCPeerConnectionDelegate {
+final class AndroidPeerConnectionDelegate: EnginePeerConnectionDelegate {
     private struct State {
         weak var client: AndroidRTCClient?
         var isShutdown = false
@@ -59,28 +59,28 @@ final class AndroidPeerConnectionDelegate: RTCPeerConnectionDelegate {
         continuation.yield(notification)
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange stateChanged: EngineSignalingState) {
         notify("Signaling state changed to: \(stateChanged)", .signalingStateDidChange(connectionId, stateChanged))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceGatheringState) {
         notify("ICE gathering state changed to: \(newState)", .iceGatheringDidChange(connectionId, newState))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceConnectionState) {
         notify("ICE connection state changed to: \(newState)", .iceConnectionStateDidChange(connectionId, newState))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChangeStandardizedIceConnectionState newState: EngineIceConnectionState) {
         notify("Standardized ICE connection state changed to: \(newState)", .standardizedIceConnectionState(connectionId, newState))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didGenerate candidate: EngineIceCandidate) {
         notify("ICE candidate generated", level: .debug,
                .generatedIceCandidate(connectionId, candidate.sdp, candidate.sdpMLineIndex, candidate.sdpMid))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didStartReceivingOn transceiver: EngineMediaTransceiver) {
         // Before the session hears of it, which may bind its cryptor much later.
         if transceiver.mediaType == .audio {
             state.withLock { $0.client }?.holdRemoteAudioUntilCryptorAttached(transceiver.receiver)
@@ -89,27 +89,27 @@ final class AndroidPeerConnectionDelegate: RTCPeerConnectionDelegate {
         notify("Started receiving: \(kind)", .startedReceiving(connectionId, kind))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd rtpReceiver: EngineMediaReceiver, streams: [EngineMediaStream]) {
         guard let track = rtpReceiver.track else { return }
         let streamIds = streams.map(\.streamId)
         notify("Receiver added kind=\(track.kind) trackId=\(track.trackId) streams=\(streamIds)",
                .didAddReceiver(connectionId, track.kind, streamIds, track.trackId))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove rtpReceiver: EngineMediaReceiver) {
         let kind = rtpReceiver.track?.kind ?? "unknown"
         notify("Receiver removed: \(kind)", .startedReceiving(connectionId, "removed_\(kind)"))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd stream: EngineMediaStream) {
         notify("Stream added: \(stream.streamId)", .addedStream(connectionId, stream.streamId))
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove stream: EngineMediaStream) {
         notify("Stream removed: \(stream.streamId)", .removedStream(connectionId, stream.streamId))
     }
 
-    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {
+    func peerConnectionShouldNegotiate(_ peerConnection: EnginePeerConnection) {
         notify("Device changed network; PeerConnection should negotiate", .shouldNegotiate(connectionId))
     }
 }

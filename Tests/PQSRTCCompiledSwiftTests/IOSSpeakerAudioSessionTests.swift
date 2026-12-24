@@ -9,17 +9,17 @@ struct IOSSpeakerAudioSessionTests {
     func prepareForAnswerNeverActivates() throws {
         let audio = try source("Sources/PQSRTC/RTCSession+Audio.swift")
         let prepare = try SourceContract.sourceBody(of: "prepareAudioCategoryForAnswer", in: audio)
-        #expect(prepare.contains("RTCAudioSession.sharedInstance()"))
+        #expect(prepare.contains("EngineAudioSession.sharedInstance()"))
         #expect(prepare.contains("lockForConfiguration()"))
-        #expect(prepare.contains("RTCAudioSessionConfiguration.setWebRTC"))
+        #expect(prepare.contains("EngineAudioSessionConfiguration.setWebRTC"))
         #expect(prepare.contains("category !="))
         #expect(prepare.contains("mode !="))
         #expect(!prepare.contains("setActive("))
         #expect(!prepare.contains("AVAudioSession.sharedInstance()"))
     }
 
-    @Test("speaker output uses locked RTCAudioSession")
-    func setSpeakerOutputUsesLockedRTCAudioSession() throws {
+    @Test("speaker output uses locked EngineAudioSession")
+    func setSpeakerOutputUsesLockedEngineAudioSession() throws {
         let uiKit = try source(
             "Sources/PQSRTC/Views/Apple/Controllers/iOS/VideoCallViewController+UIKit.swift"
         )
@@ -44,7 +44,7 @@ struct IOSSpeakerAudioSessionTests {
         #expect(!audio.contains("options.insert(.defaultToSpeaker)"))
         #expect(audio.contains("options.remove(.defaultToSpeaker)"))
         #expect(audio.contains("pinWebRTCAudioConfiguration"))
-        #expect(audio.contains("RTCAudioSessionConfiguration.setWebRTC"))
+        #expect(audio.contains("EngineAudioSessionConfiguration.setWebRTC"))
         #expect(audio.contains("currentRouteHasExternalCallOutput"))
         #expect(mode.contains("Call audio using external headset"))
         #expect(mode.contains("VideoChat speaker override applied"))

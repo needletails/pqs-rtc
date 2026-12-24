@@ -75,8 +75,8 @@ struct CallCipherFallbackLocalIdentityTests {
         _ = try await aliceSession.pcKeyManager.generateSenderIdentity(
             connectionId: connectionId,
             secretName: alice.secretName)
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let alicePeerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -84,7 +84,7 @@ struct CallCipherFallbackLocalIdentityTests {
         await aliceSession.connectionManager.addConnection(RTCConnection(
             id: connectionId,
             peerConnection: alicePeerConnection,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: connectionId,
                 logger: NeedleTailLogger("[CallCipherFallbackLocalIdentityTests]"),
                 continuation: continuation),

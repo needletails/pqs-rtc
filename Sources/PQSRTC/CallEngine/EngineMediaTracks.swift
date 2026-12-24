@@ -1,5 +1,5 @@
 //
-//  RTCMediaTracks.swift
+//  EngineMediaTracks.swift
 //  pqs-rtc
 //
 //  Copyright (c) 2026 NeedleTails Organization.
@@ -18,10 +18,10 @@ import SwiftRTC
 import Synchronization
 
 /// A camera's or screen's pictures, given to every track made from it.
-final class RTCVideoSource: NSObject, Sendable {
-    private let outputs = Mutex<[ObjectIdentifier: @Sendable (RTCVideoFrame) -> Void]>([:])
+final class EngineVideoSource: NSObject, Sendable {
+    private let outputs = Mutex<[ObjectIdentifier: @Sendable (EngineVideoFrame) -> Void]>([:])
     /// The last picture of a screen, and when it came.
-    private let last = Mutex<(frame: RTCVideoFrame, at: ContinuousClock.Instant)?>(nil)
+    private let last = Mutex<(frame: EngineVideoFrame, at: ContinuousClock.Instant)?>(nil)
     private let repeater = Mutex<Task<Void, Never>?>(nil)
     let isScreen: Bool
 
@@ -43,13 +43,13 @@ final class RTCVideoSource: NSObject, Sendable {
 
     deinit { repeater.withLock { $0?.cancel() } }
 
-    func deliver(_ frame: RTCVideoFrame) {
+    func deliver(_ frame: EngineVideoFrame) {
         if isScreen { last.withLock { $0 = (frame, .now) } }
         send(frame)
     }
 
     private func repeatLast() {
-        let still: RTCVideoFrame? = last.withLock { last in
+        let still: EngineVideoFrame? = last.withLock { last in
             guard let (frame, time) = last, time.duration(to: .now) >= .seconds(1) else { return nil }
             let again = frame.later(by: time.duration(to: .now))
             last = (again, .now)
@@ -58,11 +58,11 @@ final class RTCVideoSource: NSObject, Sendable {
         if let still { send(still) }
     }
 
-    private func send(_ frame: RTCVideoFrame) {
+    private func send(_ frame: EngineVideoFrame) {
         for output in outputs.withLock({ Array($0.values) }) { output(frame) }
     }
 
-    fileprivate func add(_ track: RTCVideoTrack) {
+    fileprivate func add(_ track: EngineVideoTrack) {
         outputs.withLock { $0[ObjectIdentifier(track)] = { [weak track] in track?.deliver($0) } }
     }
 
@@ -72,18 +72,18 @@ final class RTCVideoSource: NSObject, Sendable {
 }
 
 #if !os(Android)
-extension RTCVideoSource: RTCVideoCapturerDelegate {
-    func capturer(_ capturer: RTCVideoCapturer, didCapture frame: RTCVideoFrame) { deliver(frame) }
+extension EngineVideoSource: EngineVideoCapturerDelegate {
+    func capturer(_ capturer: EngineVideoCapturer, didCapture frame: EngineVideoFrame) { deliver(frame) }
 }
 #endif
 
-/// The call's microphone (``RTCCallAudio``), with screen-share sound mixed in.
-final class RTCAudioSource: NSObject, Sendable {}
+/// The call's microphone (``EngineAudio``), with screen-share sound mixed in.
+final class EngineAudioSource: NSObject, Sendable {}
 
-class RTCMediaStreamTrack: NSObject, @unchecked Sendable {
+class EngineMediaTrack: NSObject, @unchecked Sendable {
     let trackId: String
     let kind: String
-    private let status = Mutex((enabled: true, state: RTCMediaStreamTrackState.live))
+    private let status = Mutex((enabled: true, state: EngineMediaTrackState.live))
 
     fileprivate init(trackId: String, kind: String) {
         self.trackId = trackId
@@ -97,20 +97,20 @@ class RTCMediaStreamTrack: NSObject, @unchecked Sendable {
         set { status.withLock { $0.enabled = newValue } }
     }
 
-    var readyState: RTCMediaStreamTrackState { status.withLock { $0.state } }
+    var readyState: EngineMediaTrackState { status.withLock { $0.state } }
 
     /// Nothing comes from the track any more.
     func end() { status.withLock { $0.state = .ended } }
 }
 
-final class RTCAudioTrack: RTCMediaStreamTrack, @unchecked Sendable {
-    init(trackId: String) { super.init(trackId: trackId, kind: kRTCMediaStreamTrackKindAudio) }
+final class EngineAudioTrack: EngineMediaTrack, @unchecked Sendable {
+    init(trackId: String) { super.init(trackId: trackId, kind: kEngineMediaTrackKindAudio) }
 }
 
-final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
-    private let source: RTCVideoSource?
-    private let renderers: Mutex<[any RTCVideoRenderer]>
-    private let senders = Mutex<[ObjectIdentifier: @Sendable (RTCVideoFrame) -> Void]>([:])
+final class EngineVideoTrack: EngineMediaTrack, @unchecked Sendable {
+    private let source: EngineVideoSource?
+    private let renderers: Mutex<[any EngineVideoRenderer]>
+    private let senders = Mutex<[ObjectIdentifier: @Sendable (EngineVideoFrame) -> Void]>([:])
 
 #if os(Android)
     /// The track as the Kotlin views know it: they show the pictures it is given.
@@ -118,7 +118,7 @@ final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
 #endif
 
     /// `source` is nil for a track the peer sends.
-    init(trackId: String, source: RTCVideoSource? = nil) {
+    init(trackId: String, source: EngineVideoSource? = nil) {
         self.source = source
 #if os(Android)
         surface = AndroidVideoSurface(trackId: trackId)
@@ -126,7 +126,7 @@ final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
 #else
         renderers = Mutex([])
 #endif
-        super.init(trackId: trackId, kind: kRTCMediaStreamTrackKindVideo)
+        super.init(trackId: trackId, kind: kEngineMediaTrackKindVideo)
         source?.add(self)
     }
 
@@ -135,13 +135,13 @@ final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
     /// The track shows this device's screen.
     var isScreen: Bool { source?.isScreen == true }
 
-    func add(_ renderer: any RTCVideoRenderer) {
+    func add(_ renderer: any EngineVideoRenderer) {
         renderers.withLock { list in
             if !list.contains(where: { $0 === renderer }) { list.append(renderer) }
         }
     }
 
-    func remove(_ renderer: any RTCVideoRenderer) {
+    func remove(_ renderer: any EngineVideoRenderer) {
         renderers.withLock { list in list.removeAll { $0 === renderer } }
     }
 
@@ -152,30 +152,30 @@ final class RTCVideoTrack: RTCMediaStreamTrack, @unchecked Sendable {
 #endif
     }
 
-    fileprivate func setOutput(for sender: RTCRtpSender, _ output: (@Sendable (RTCVideoFrame) -> Void)?) {
+    fileprivate func setOutput(for sender: EngineMediaSender, _ output: (@Sendable (EngineVideoFrame) -> Void)?) {
         senders.withLock { $0[ObjectIdentifier(sender)] = output }
     }
 
-    fileprivate func deliver(_ frame: RTCVideoFrame) {
+    fileprivate func deliver(_ frame: EngineVideoFrame) {
         for output in senders.withLock({ Array($0.values) }) { output(frame) }
         guard isEnabled else { return }
         for renderer in renderers.withLock({ $0 }) { renderer.renderFrame(frame) }
     }
 }
 
-final class RTCRtpEncodingParameters {
+final class EngineEncodingParameters {
     var isActive = true
     var maxBitrateBps: NSNumber?
     var maxFramerate: NSNumber?
 }
 
 /// A copy of a sender's settings: changes count once it is assigned back to `parameters`.
-final class RTCRtpParameters {
-    var encodings: [RTCRtpEncodingParameters]
-    fileprivate init(_ encodings: [RTCRtpEncodingParameters]) { self.encodings = encodings }
+final class EngineSenderParameters {
+    var encodings: [EngineEncodingParameters]
+    fileprivate init(_ encodings: [EngineEncodingParameters]) { self.encodings = encodings }
 }
 
-final class RTCRtpSender: NSObject, @unchecked Sendable {
+final class EngineMediaSender: NSObject, @unchecked Sendable {
     private struct Encoding {
         var isActive = true
         var maxBitrate: Int?
@@ -183,10 +183,10 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
     }
 
     private struct State {
-        var track: RTCMediaStreamTrack?
+        var track: EngineMediaTrack?
         var streamIds: [String] = []
         var encoding = Encoding()
-        var pictures: AsyncStream<RTCVideoFrame>.Continuation?
+        var pictures: AsyncStream<EngineVideoFrame>.Continuation?
         var pump: Task<Void, Never>?
         var video: VideoTrackSender?
     }
@@ -194,11 +194,11 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
     /// The name the track goes by in descriptions (`a=msid`). It stays when the track is
     /// replaced.
     let senderId: String
-    let cryptor = RTCCryptorSlot(.sender)
-    private let kind: RTCRtpMediaType
+    let cryptor = EngineCryptorSlot(.sender)
+    private let kind: EngineMediaKind
     private let state = Mutex(State())
 
-    init(senderId: String, kind: RTCRtpMediaType) {
+    init(senderId: String, kind: EngineMediaKind) {
         self.senderId = senderId
         self.kind = kind
     }
@@ -208,7 +208,7 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
     }
 
     /// Replaces what is sent, without a negotiation. Nil sends nothing.
-    var track: RTCMediaStreamTrack? {
+    var track: EngineMediaTrack? {
         get { state.withLock { $0.track } }
         set {
             let (old, pictures) = state.withLock { state in
@@ -217,7 +217,7 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
                 return (old, state.pictures)
             }
             guard old !== newValue else { return }
-            (old as? RTCVideoTrack)?.setOutput(for: self, nil)
+            (old as? EngineVideoTrack)?.setOutput(for: self, nil)
             connect(newValue, to: pictures)
         }
     }
@@ -227,14 +227,14 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
         set { state.withLock { $0.streamIds = newValue } }
     }
 
-    var parameters: RTCRtpParameters {
+    var parameters: EngineSenderParameters {
         get {
             let encoding = state.withLock { $0.encoding }
-            let copy = RTCRtpEncodingParameters()
+            let copy = EngineEncodingParameters()
             copy.isActive = encoding.isActive
             copy.maxBitrateBps = encoding.maxBitrate.map { NSNumber(value: $0) }
             copy.maxFramerate = encoding.maxFrameRate.map { NSNumber(value: $0) }
-            return RTCRtpParameters([copy])
+            return EngineSenderParameters([copy])
         }
         set {
             guard let new = newValue.encodings.first else { return }
@@ -256,7 +256,7 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
         switch kind {
         case .video:
             // One picture waits at most: an encoder that falls behind skips pictures.
-            let (stream, pictures) = AsyncStream.makeStream(of: RTCVideoFrame.self, bufferingPolicy: .bufferingNewest(1))
+            let (stream, pictures) = AsyncStream.makeStream(of: EngineVideoFrame.self, bufferingPolicy: .bufferingNewest(1))
             let video = VideoTrackSender(transceiver: transceiver, codecs: PlatformCodecs.self)
             let pump = Task { [weak self] in
                 for await frame in stream {
@@ -272,7 +272,7 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
             }
             connect(track, to: pictures)
         case .audio:
-            let microphone = RTCCallAudio.shared.microphone()
+            let microphone = EngineAudio.shared.microphone()
             let audio = AudioTrackSender(transceiver: transceiver, codecs: PlatformCodecs.self)
             let pump = Task { [weak self] in
                 for await sound in microphone {
@@ -286,17 +286,17 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
     /// Stops sending for good.
     func detach() {
         let (pump, pictures) = state.withLock { ($0.pump, $0.pictures) }
-        (track as? RTCVideoTrack)?.setOutput(for: self, nil)
+        (track as? EngineVideoTrack)?.setOutput(for: self, nil)
         pictures?.finish()
         pump?.cancel()
     }
 
-    private func connect(_ track: RTCMediaStreamTrack?, to pictures: AsyncStream<RTCVideoFrame>.Continuation?) {
-        guard let pictures, let track = track as? RTCVideoTrack else { return }
+    private func connect(_ track: EngineMediaTrack?, to pictures: AsyncStream<EngineVideoFrame>.Continuation?) {
+        guard let pictures, let track = track as? EngineVideoTrack else { return }
         track.setOutput(for: self) { pictures.yield($0) }
     }
 
-    private func send(_ frame: RTCVideoFrame, with video: VideoTrackSender, on transceiver: Transceiver) async {
+    private func send(_ frame: EngineVideoFrame, with video: VideoTrackSender, on transceiver: Transceiver) async {
         let (track, encoding) = state.withLock { ($0.track, $0.encoding) }
         guard let track, encoding.isActive, await transceiver.sends, var picture = frame.encoderFrame else { return }
         // H.264 encoders refuse a picture with an odd side: its last row or column is left out.
@@ -306,7 +306,7 @@ final class RTCRtpSender: NSObject, @unchecked Sendable {
         // A camera's pictures take the size their bitrate carries (0); a screen's text must
         // stay readable.
         try? await video.setLimits(maxBitrate: encoding.maxBitrate, maxFramesPerSecond: encoding.maxFrameRate,
-                                   scaleResolutionDownBy: (track as? RTCVideoTrack)?.isScreen == true ? 1 : 0)
+                                   scaleResolutionDownBy: (track as? EngineVideoTrack)?.isScreen == true ? 1 : 0)
         _ = try? await video.send(picture)
     }
 
@@ -327,16 +327,16 @@ extension Transceiver {
     }
 }
 
-final class RTCRtpReceiver: NSObject, @unchecked Sendable {
+final class EngineMediaReceiver: NSObject, @unchecked Sendable {
     let receiverId: String
-    let track: RTCMediaStreamTrack?
-    let cryptor = RTCCryptorSlot(.receiver)
+    let track: EngineMediaTrack?
+    let cryptor = EngineCryptorSlot(.receiver)
     private let pump = Mutex<Task<Void, Never>?>(nil)
     private let decoded = Mutex(0)
 
-    init(receiverId: String, kind: RTCRtpMediaType) {
+    init(receiverId: String, kind: EngineMediaKind) {
         self.receiverId = receiverId
-        track = kind == .audio ? RTCAudioTrack(trackId: receiverId) : RTCVideoTrack(trackId: receiverId)
+        track = kind == .audio ? EngineAudioTrack(trackId: receiverId) : EngineVideoTrack(trackId: receiverId)
     }
 
     deinit {
@@ -351,17 +351,17 @@ final class RTCRtpReceiver: NSObject, @unchecked Sendable {
     func attach(_ transceiver: Transceiver, playout: Playout) {
         cryptor.attach(transceiver)
         let task: Task<Void, Never>
-        if let track = track as? RTCVideoTrack {
+        if let track = track as? EngineVideoTrack {
             let pictures = VideoTrackReceiver(transceiver: transceiver, codecs: PlatformCodecs.self, playout: playout)
             task = Task { [weak self, weak track] in
                 for await picture in pictures.frames {
-                    guard let track, let frame = RTCVideoFrame(decoded: picture) else { continue }
+                    guard let track, let frame = EngineVideoFrame(decoded: picture) else { continue }
                     self?.decoded.withLock { $0 += 1 }
                     track.deliver(frame)
                 }
             }
         } else {
-            let player = RTCCallAudio.shared.makePlayer()
+            let player = EngineAudio.shared.makePlayer()
             let sound = AudioTrackReceiver(transceiver: transceiver, codecs: PlatformCodecs.self, playout: playout)
             task = Task { [weak track] in
                 for await frame in sound.frames where track?.isEnabled == true {
@@ -379,15 +379,15 @@ final class RTCRtpReceiver: NSObject, @unchecked Sendable {
     }
 }
 
-final class RTCRtpTransceiverInit {
-    var direction = RTCRtpTransceiverDirection.sendRecv
+final class EngineMediaTransceiverOptions {
+    var direction = EngineMediaDirection.sendRecv
     var streamIds: [String] = []
 }
 
-final class RTCRtpTransceiver: NSObject, @unchecked Sendable {
+final class EngineMediaTransceiver: NSObject, @unchecked Sendable {
     struct State {
         var mid = ""
-        var direction: RTCRtpTransceiverDirection
+        var direction: EngineMediaDirection
         /// SwiftRTC's side of this transceiver, from the first negotiation it takes part in.
         var engine: Transceiver?
         /// The peer's last description has it sending here.
@@ -395,28 +395,28 @@ final class RTCRtpTransceiver: NSObject, @unchecked Sendable {
         var hasSent = false
     }
 
-    let mediaType: RTCRtpMediaType
-    let sender: RTCRtpSender
-    let receiver: RTCRtpReceiver
-    /// Made for a track (`RTCPeerConnection.add`), so a peer's offer may take it (RFC 8829
+    let mediaType: EngineMediaKind
+    let sender: EngineMediaSender
+    let receiver: EngineMediaReceiver
+    /// Made for a track (`EnginePeerConnection.add`), so a peer's offer may take it (RFC 8829
     /// section 5.10). One made with `addTransceiver` waits for this side's offer.
     let isForTrack: Bool
     let state: Mutex<State>
 
-    init(mediaType: RTCRtpMediaType, direction: RTCRtpTransceiverDirection, senderId: String, receiverId: String, isForTrack: Bool) {
+    init(mediaType: EngineMediaKind, direction: EngineMediaDirection, senderId: String, receiverId: String, isForTrack: Bool) {
         self.mediaType = mediaType
         self.isForTrack = isForTrack
-        sender = RTCRtpSender(senderId: senderId, kind: mediaType)
-        receiver = RTCRtpReceiver(receiverId: receiverId, kind: mediaType)
+        sender = EngineMediaSender(senderId: senderId, kind: mediaType)
+        receiver = EngineMediaReceiver(receiverId: receiverId, kind: mediaType)
         state = Mutex(State(direction: direction))
     }
 
     /// Empty until negotiated.
     var mid: String { state.withLock { $0.mid } }
-    var direction: RTCRtpTransceiverDirection { state.withLock { $0.direction } }
+    var direction: EngineMediaDirection { state.withLock { $0.direction } }
 
     /// Takes effect with the next negotiation.
-    func setDirection(_ direction: RTCRtpTransceiverDirection) {
+    func setDirection(_ direction: EngineMediaDirection) {
         state.withLock { $0.direction = direction }
     }
 }

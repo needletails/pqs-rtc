@@ -15,18 +15,18 @@ struct SessionDescriptionTests {
 
     @Test
     func sessionDescriptionInitValidation() throws {
-        let valid = try SessionDescription(fromRTC: RTCSessionDescription(type: .offer, sdp: "v=0\r\n"))
+        let valid = try SessionDescription(fromRTC: EngineSessionDescription(type: .offer, sdp: "v=0\r\n"))
         #expect(valid.isOffer == true)
         #expect(valid.type == .offer)
 
         #expect(throws: Error.self) {
-            _ = try SessionDescription(fromRTC: RTCSessionDescription(type: .offer, sdp: "   "))
+            _ = try SessionDescription(fromRTC: EngineSessionDescription(type: .offer, sdp: "   "))
         }
     }
 
     @Test
     func sessionDescriptionHelpers() throws {
-        let rtc = RTCSessionDescription(type: .answer, sdp: "v=0\r\n")
+        let rtc = EngineSessionDescription(type: .answer, sdp: "v=0\r\n")
         let desc = try SessionDescription(fromRTC: rtc)
 
         #expect(desc.isAnswer == true)

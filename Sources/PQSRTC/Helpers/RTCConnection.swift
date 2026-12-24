@@ -46,7 +46,7 @@ import FoundationEssentials
     // Shared properties for both platforms
     /// Stable identifier for this connection (used for routing/correlation).
     let id: String
-    let delegateWrapper: RTCPeerConnectionDelegateWrapper
+    let delegateWrapper: EnginePeerConnectionDelegateWrapper
     let sender: String
     let recipient: String
     let localKeys: LocalKeys
@@ -70,10 +70,10 @@ import FoundationEssentials
     
 #if os(Android)
 #else
-    var videoFrameCryptor: RTCFrameCryptor?
-    var videoSenderCryptor: RTCFrameCryptor?
-    var audioFrameCryptor: RTCFrameCryptor?
-    var audioSenderCryptor: RTCFrameCryptor?
+    var videoFrameCryptor: EngineFrameCryptor?
+    var videoSenderCryptor: EngineFrameCryptor?
+    var audioFrameCryptor: EngineFrameCryptor?
+    var audioSenderCryptor: EngineFrameCryptor?
 #endif
     
     
@@ -92,25 +92,25 @@ import FoundationEssentials
     
     // Platform-specific properties
 #if os(Android)
-    let peerConnection: RTCPeerConnection
-    var localVideoTrack: RTCVideoTrack?
-    var localScreenTrack: RTCVideoTrack?
-    var remoteVideoTrack: RTCVideoTrack?
-    var remoteScreenTrack: RTCVideoTrack?
+    let peerConnection: EnginePeerConnection
+    var localVideoTrack: EngineVideoTrack?
+    var localScreenTrack: EngineVideoTrack?
+    var remoteVideoTrack: EngineVideoTrack?
+    var remoteScreenTrack: EngineVideoTrack?
 
     /// Group-call support (SFU / conference): multiple remote participants on a single PeerConnection.
-    var remoteVideoTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    var remoteVideoTracksByParticipantId: [String: EngineVideoTrack] = [:]
     /// Last resolved SFU camera track ids keyed by stable participant id.
     /// Android WebRTC wrappers can briefly lose `trackIdIfAvailable` during SFU renegotiation.
     var androidRemoteCameraResolvedTrackIdsByParticipantId: [String: String] = [:]
     /// Last resolved SFU camera mids keyed by stable participant id.
     var androidRemoteCameraResolvedMidsByParticipantId: [String: String] = [:]
-    var remoteAudioTracksByParticipantId: [String: RTCAudioTrack] = [:]
+    var remoteAudioTracksByParticipantId: [String: EngineAudioTrack] = [:]
     /// Last resolved SFU audio track ids keyed by stable participant id.
     /// Android WebRTC wrappers can lose `trackIdIfAvailable` during SFU renegotiation.
     var androidRemoteAudioResolvedTrackIdsByParticipantId: [String: String] = [:]
     /// Screen share tracks received from remote participants, keyed by participant ID.
-    var remoteScreenTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    var remoteScreenTracksByParticipantId: [String: EngineVideoTrack] = [:]
     /// Participants whose remote screen-share mapping was cleared during SDP reconcile and
     /// should not be rediscovered from stale WebRTC receivers until SFU readvertises them.
     var suppressedRemoteScreenShareParticipantIds: Set<String> = []
@@ -118,49 +118,49 @@ import FoundationEssentials
     /// Used to clear stale UUID relay mappings once SFU renegotiation completes.
     var remoteScreenShareStopRequestedParticipantKeys: Set<String> = []
 #elseif !os(Android)
-    let peerConnection: RTCPeerConnection
-    internal var rtcVideoCaptureWrapper: RTCVideoCaptureWrapper?
-    internal var screenCaptureWrapper: RTCVideoCaptureWrapper?
-    var localVideoTrack: RTCVideoTrack?
-    var localScreenTrack: RTCVideoTrack?
-    /// Local mic publish track (Apple). Stored so mute can target the same object WebRTC captures from when `RTCRtpSender.track` is nil or swapped during negotiation.
-    var localAudioTrack: RTCAudioTrack?
-    var remoteVideoTrack: RTCVideoTrack?
+    let peerConnection: EnginePeerConnection
+    internal var rtcVideoCaptureWrapper: EngineVideoCaptureWrapper?
+    internal var screenCaptureWrapper: EngineVideoCaptureWrapper?
+    var localVideoTrack: EngineVideoTrack?
+    var localScreenTrack: EngineVideoTrack?
+    /// Local mic publish track (Apple). Stored so mute can target the same object WebRTC captures from when `EngineMediaSender.track` is nil or swapped during negotiation.
+    var localAudioTrack: EngineAudioTrack?
+    var remoteVideoTrack: EngineVideoTrack?
     /// Extra sinks (e.g. PiP) attached via ``RTCSession/addAuxiliaryRemoteVideoRenderer``; kept on the connection so SFU renegotiation can move them to a replaced inbound track.
-    var auxiliaryRemoteVideoRenderers: [RTCVideoRenderWrapper] = []
+    var auxiliaryRemoteVideoRenderers: [EngineVideoRenderWrapper] = []
 
     /// Group-call support (SFU / conference): multiple remote participants can be received on a single PeerConnection.
     ///
     /// The SDK maps stable sender `participantId` -> track/cryptor. Apple receivers can appear first
     /// under UUID-like SFU placeholders, so `RTCSession` later reconciles these maps from SDP `msid`
     /// lines before binding receiver FrameCryptors.
-    var remoteVideoTracksByParticipantId: [String: RTCVideoTrack] = [:]
-    var remoteAudioTracksByParticipantId: [String: RTCAudioTrack] = [:]
+    var remoteVideoTracksByParticipantId: [String: EngineVideoTrack] = [:]
+    var remoteAudioTracksByParticipantId: [String: EngineAudioTrack] = [:]
     /// Screen share tracks received from remote participants, keyed by participant ID.
-    var remoteScreenTracksByParticipantId: [String: RTCVideoTrack] = [:]
+    var remoteScreenTracksByParticipantId: [String: EngineVideoTrack] = [:]
     /// Participants whose remote screen-share mapping was cleared during SDP reconcile and
     /// should not be rediscovered from stale WebRTC receivers until SFU readvertises them.
     var suppressedRemoteScreenShareParticipantIds: Set<String> = []
     /// Remote participants we asked to stop sharing via ``PacketFlag/screenSharePreempt``.
     /// Used to clear stale UUID relay mappings once SFU renegotiation completes.
     var remoteScreenShareStopRequestedParticipantKeys: Set<String> = []
-    var videoReceiverCryptorsByParticipantId: [String: RTCFrameCryptor] = [:]
-    var audioReceiverCryptorsByParticipantId: [String: RTCFrameCryptor] = [:]
-    var videoReceiverCryptorBindingsByParticipantId: [String: RTCReceiverCryptorBinding] = [:]
-    var audioReceiverCryptorBindingsByParticipantId: [String: RTCReceiverCryptorBinding] = [:]
-    var screenSenderCryptor: RTCFrameCryptor?
-    var screenSenderCryptorBinding: RTCSenderCryptorBinding?
-    var screenReceiverCryptorsByParticipantId: [String: RTCFrameCryptor] = [:]
-    var screenReceiverCryptorBindingsByParticipantId: [String: RTCReceiverCryptorBinding] = [:]
+    var videoReceiverCryptorsByParticipantId: [String: EngineFrameCryptor] = [:]
+    var audioReceiverCryptorsByParticipantId: [String: EngineFrameCryptor] = [:]
+    var videoReceiverCryptorBindingsByParticipantId: [String: EngineReceiverCryptorBinding] = [:]
+    var audioReceiverCryptorBindingsByParticipantId: [String: EngineReceiverCryptorBinding] = [:]
+    var screenSenderCryptor: EngineFrameCryptor?
+    var screenSenderCryptorBinding: EngineSenderCryptorBinding?
+    var screenReceiverCryptorsByParticipantId: [String: EngineFrameCryptor] = [:]
+    var screenReceiverCryptorBindingsByParticipantId: [String: EngineReceiverCryptorBinding] = [:]
 #endif
     
 #if os(Android)
     internal init(
         id: String,
-        peerConnection: RTCPeerConnection,
-        delegateWrapper: RTCPeerConnectionDelegateWrapper,
-        localVideoTrack: RTCVideoTrack? = nil,
-        remoteVideoTrack: RTCVideoTrack? = nil,
+        peerConnection: EnginePeerConnection,
+        delegateWrapper: EnginePeerConnectionDelegateWrapper,
+        localVideoTrack: EngineVideoTrack? = nil,
+        remoteVideoTrack: EngineVideoTrack? = nil,
         sender: String,
         recipient: String,
         localKeys: LocalKeys,
@@ -184,12 +184,12 @@ import FoundationEssentials
 #else
     internal init(
         id: String,
-        peerConnection: RTCPeerConnection,
-        delegateWrapper: RTCPeerConnectionDelegateWrapper,
-        localVideoTrack: RTCVideoTrack? = nil,
-        localAudioTrack: RTCAudioTrack? = nil,
-        remoteVideoTrack: RTCVideoTrack? = nil,
-        rtcVideoCaptureWrapper: RTCVideoCaptureWrapper? = nil,
+        peerConnection: EnginePeerConnection,
+        delegateWrapper: EnginePeerConnectionDelegateWrapper,
+        localVideoTrack: EngineVideoTrack? = nil,
+        localAudioTrack: EngineAudioTrack? = nil,
+        remoteVideoTrack: EngineVideoTrack? = nil,
+        rtcVideoCaptureWrapper: EngineVideoCaptureWrapper? = nil,
         sender: String,
         recipient: String,
         localKeys: LocalKeys,
@@ -287,7 +287,7 @@ actor RTCConnectionManager {
     }
 #else
     // Unified method for finding connection ID by peer connection
-    func findConnectionId(for peerConnection: RTCPeerConnection) -> String? {
+    func findConnectionId(for peerConnection: EnginePeerConnection) -> String? {
         connections.first(where: { $0.peerConnection === peerConnection })?.id
     }
 #endif
@@ -298,7 +298,7 @@ actor RTCConnectionManager {
 ///
 /// This wrapper allows `RTCConnection` to store a single value while compiling different
 /// delegate implementations per platform.
-struct RTCPeerConnectionDelegateWrapper: Sendable {
+struct EnginePeerConnectionDelegateWrapper: Sendable {
     
 #if os(Android)
     var delegate: AndroidPeerConnectionDelegate?
@@ -336,18 +336,18 @@ struct RTCPeerConnectionDelegateWrapper: Sendable {
 #if !os(Android)
 /// Stable metadata for an Apple receiver FrameCryptor binding.
 ///
-/// `RTCFrameCryptor` itself owns the native receiver attachment. We keep this
+/// `EngineFrameCryptor` itself owns the native receiver attachment. We keep this
 /// lightweight value so rebinding is idempotent across renegotiation and so a
 /// stale cryptor is disabled before a new participant id or receiver binding is
 /// attached to the same media track.
-struct RTCReceiverCryptorBinding: Sendable, Equatable {
+struct EngineReceiverCryptorBinding: Sendable, Equatable {
     let participantId: String
     let trackId: String
     let receiverId: String
 }
 
 /// Stable metadata for an Apple screen-share sender FrameCryptor binding.
-struct RTCSenderCryptorBinding: Sendable, Equatable {
+struct EngineSenderCryptorBinding: Sendable, Equatable {
     let trackId: String
     let senderId: String
 }

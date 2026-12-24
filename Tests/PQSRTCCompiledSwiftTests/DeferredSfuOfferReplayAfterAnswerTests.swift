@@ -39,9 +39,9 @@ struct DeferredSfuOfferReplayAfterAnswerTests {
         case peerConnectionCreationFailed
     }
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -62,7 +62,7 @@ struct DeferredSfuOfferReplayAfterAnswerTests {
         // Local peer connection with its screen-share renegotiation offer sent: have-local-offer.
         let local = try makePeerConnection()
         _ = local.addTransceiver(of: .audio)
-        let noConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let noConstraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let localOffer = try await local.offer(for: noConstraints)
         try await local.setLocalDescription(localOffer)
         await session.markScreenShareOfferAwaitingAnswer(connectionId: connectionId)
@@ -74,7 +74,7 @@ struct DeferredSfuOfferReplayAfterAnswerTests {
         await session.connectionManager.addConnection(RTCConnection(
             id: connectionId,
             peerConnection: local,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: connectionId,
                 logger: NeedleTailLogger("[DeferredSfuOfferReplayAfterAnswerTests]"),
                 continuation: continuation

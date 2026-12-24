@@ -49,7 +49,7 @@ struct ForcedSenderKeyRefreshConnectionWritebackTests {
     struct Side {
         let session: RTCSession
         let transport: CipherTransport
-        let peerConnection: RTCPeerConnection
+        let peerConnection: EnginePeerConnection
         let local: Call.Participant
         let remote: Call.Participant
     }
@@ -71,8 +71,8 @@ struct ForcedSenderKeyRefreshConnectionWritebackTests {
             connectionId: connectionId,
             secretName: local.secretName)
 
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -81,7 +81,7 @@ struct ForcedSenderKeyRefreshConnectionWritebackTests {
         await session.connectionManager.addConnection(RTCConnection(
             id: connectionId,
             peerConnection: peerConnection,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: connectionId,
                 logger: NeedleTailLogger("[ForcedSenderKeyRefreshConnectionWritebackTests]"),
                 continuation: continuation),

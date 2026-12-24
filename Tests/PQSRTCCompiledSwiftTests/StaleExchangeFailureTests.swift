@@ -40,8 +40,8 @@ struct StaleExchangeFailureTests {
     }
 
     private func makeConnection(call: Call) async throws -> RTCConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -50,7 +50,7 @@ struct StaleExchangeFailureTests {
             secretName: "alice"
         )
         let (_, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: call.sharedCommunicationId,
             logger: NeedleTailLogger("[StaleExchangeFailureTests]"),
             continuation: continuation
@@ -102,7 +102,7 @@ struct StaleExchangeFailureTests {
         #expect(await session.callState.currentState == liveState(callB))
 
         await #expect(throws: (any Error).self) {
-            try await session.setRemote(sdp: RTCSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callA)
+            try await session.setRemote(sdp: EngineSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callA)
         }
         #expect(await session.callState.currentState == liveState(callB),
                 "stale setRemote for call A failed the live call B")
@@ -110,7 +110,7 @@ struct StaleExchangeFailureTests {
 
         // A failure of the live call itself still fails and tears it down.
         await #expect(throws: (any Error).self) {
-            try await session.setRemote(sdp: RTCSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callB)
+            try await session.setRemote(sdp: EngineSessionDescription(type: .answer, sdp: "v=0\r\n"), call: callB)
         }
         #expect(await session.isConnectionFinishingOrEnded(callB.sharedCommunicationId),
                 "setRemote failure for the live call B did not end it")

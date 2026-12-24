@@ -66,14 +66,14 @@ public actor RTCSession {
 
     // MARK: - Video capture wrapper availability (Apple platforms)
     //
-    // The UI preview pipeline (PreviewViewRender) needs the per-connection RTCVideoCaptureWrapper
+    // The UI preview pipeline (PreviewViewRender) needs the per-connection EngineVideoCaptureWrapper
     // to inject captured frames into the WebRTC video source.
     //
     // That wrapper is created when the local WebRTC video track is created, which may happen
     // after the preview UI starts. We expose an event-driven "await wrapper" API to avoid
     // polling or retry loops in controllers.
 #if !os(Android)
-    private var pendingVideoCaptureWrapperWaiters: [String: [CheckedContinuation<RTCVideoCaptureWrapper?, Never>]] = [:]
+    private var pendingVideoCaptureWrapperWaiters: [String: [CheckedContinuation<EngineVideoCaptureWrapper?, Never>]] = [:]
     
     /// Resolves when the connection's `rtcVideoCaptureWrapper` is available, or returns `nil`
     /// if it never becomes available within the timeout.
@@ -83,7 +83,7 @@ public actor RTCSession {
     internal func waitForVideoCaptureWrapper(
         connectionId: String,
         timeoutNanoseconds: UInt64 = 3_000_000_000
-    ) async -> RTCVideoCaptureWrapper? {
+    ) async -> EngineVideoCaptureWrapper? {
         let trimmed = connectionId.trimmingCharacters(in: .whitespacesAndNewlines).normalizedConnectionId
         guard !trimmed.isEmpty else { return nil }
         
@@ -91,7 +91,7 @@ public actor RTCSession {
             return existing
         }
         
-        return await withCheckedContinuation { (continuation: CheckedContinuation<RTCVideoCaptureWrapper?, Never>) in
+        return await withCheckedContinuation { (continuation: CheckedContinuation<EngineVideoCaptureWrapper?, Never>) in
             pendingVideoCaptureWrapperWaiters[trimmed, default: []].append(continuation)
             
             // Enforce a timeout so we never hang a controller task forever.
@@ -103,7 +103,7 @@ public actor RTCSession {
     }
     
     /// Called internally when a wrapper is created (or when timing out) to resume waiters.
-    internal func resumeVideoCaptureWrapperWaiters(connectionId: String, wrapper: RTCVideoCaptureWrapper?) {
+    internal func resumeVideoCaptureWrapperWaiters(connectionId: String, wrapper: EngineVideoCaptureWrapper?) {
         let trimmed = connectionId.trimmingCharacters(in: .whitespacesAndNewlines).normalizedConnectionId
         guard !trimmed.isEmpty else { return }
         guard let waiters = pendingVideoCaptureWrapperWaiters.removeValue(forKey: trimmed), !waiters.isEmpty else { return }
@@ -130,7 +130,7 @@ public actor RTCSession {
 
     internal func rebindRegisteredLocalPreviewCaptureIfNeeded(
         connectionId: String,
-        wrapper: RTCVideoCaptureWrapper
+        wrapper: EngineVideoCaptureWrapper
     ) async {
         let trimmed = connectionId.trimmingCharacters(in: .whitespacesAndNewlines).normalizedConnectionId
         guard !trimmed.isEmpty else { return }
@@ -142,7 +142,7 @@ public actor RTCSession {
     @discardableResult
     internal func restartRegisteredLocalPreviewCaptureForRecovery(
         connectionId: String,
-        wrapper: RTCVideoCaptureWrapper
+        wrapper: EngineVideoCaptureWrapper
     ) async -> Bool {
         let trimmed = connectionId.trimmingCharacters(in: .whitespacesAndNewlines).normalizedConnectionId
         guard !trimmed.isEmpty else { return false }
@@ -474,7 +474,7 @@ public actor RTCSession {
     
     /// The connection id considered "active" for the current call.
     ///
-    /// SFU and 1:1 use cases typically have a single active `RTCPeerConnection` at a time.
+    /// SFU and 1:1 use cases typically have a single active `EnginePeerConnection` at a time.
     /// We use this to avoid acting on late WebRTC callbacks from a previous call after
     /// a new call has already started.
     var activeConnectionId: String?
@@ -500,10 +500,10 @@ public actor RTCSession {
     /// Legacy/global peer-connection state (kept for compatibility).
     ///
     /// Prefer `pcStateByConnectionId` for correctness across sequential calls.
-    var pcState = PeerConnectionState.none
+    var pcState = RemoteDescriptionState.none
     
     /// Peer-connection state per `connectionId`.
-    var pcStateByConnectionId: [String: PeerConnectionState] = [:]
+    var pcStateByConnectionId: [String: RemoteDescriptionState] = [:]
     
     /// Long-lived task that consumes `peerConnectionNotificationsStream`.
     var notificationsTask: Task<Void, Error>?
@@ -537,8 +537,8 @@ public actor RTCSession {
     /// Ownership generation for `stateTask`; prevents a replaced consumer clearing its successor.
     var stateTaskGeneration: UInt64 = 0
 #if os(iOS)
-    /// Shared `RTCAudioSession` wrapper used to integrate with the platform audio stack.
-    nonisolated let audioSession = RTCAudioSession.sharedInstance()
+    /// Shared `EngineAudioSession` wrapper used to integrate with the platform audio stack.
+    nonisolated let audioSession = EngineAudioSession.sharedInstance()
 #endif
 #if os(macOS)
     /// Optional audio player used for simple audio feedback on macOS.
@@ -575,7 +575,7 @@ public actor RTCSession {
 #elseif !os(Android)
     
     /// WebRTC frame-cryptor key provider used for frame-level E2EE on Apple platforms.
-    var keyProvider: RTCFrameCryptorKeyProvider?
+    var keyProvider: EngineFrameCryptorKeyProvider?
     
     /// Tracks whether audio has been activated for the current call on Apple platforms.
     nonisolated(unsafe) var isAudioActivated = false
@@ -624,7 +624,7 @@ public actor RTCSession {
     /// Inbound SFU renegotiation offers deferred until signaling is stable or a placeholder relay
     /// offer is replaced by a distinct screen SSRC.
     var pendingDeferredSfuRenegotiationOffers: [String: (SessionDescription, Call)] = [:]
-    var signalingStateByConnectionId: [String: RTCSignalingState] = [:]
+    var signalingStateByConnectionId: [String: EngineSignalingState] = [:]
 
 #if os(Android)
     /// Last SFU remote offer successfully applied on Android, keyed by normalized connection id.
@@ -882,7 +882,7 @@ public actor RTCSession {
     /// Buffer the view so we can attach as soon as the track is available.
     var pendingLocalVideoRenderersByConnectionId: [String: AndroidPreviewCaptureView] = [:]
 #else
-    var pendingRemoteVideoRenderersByConnectionId: [String: RTCVideoRenderWrapper] = [:]
+    var pendingRemoteVideoRenderersByConnectionId: [String: EngineVideoRenderWrapper] = [:]
 #if os(iOS) || os(macOS)
     var localPreviewCaptureRenderersByConnectionId: [String: PreviewViewRender] = [:]
 #endif
@@ -1198,8 +1198,8 @@ public actor RTCSession {
     }
 
 #if !os(Android)
-    /// Apple delegate entry point: maps `RTCFrameCryptorState` to the shared transition handler.
-    func handleFrameCryptorStateTransition(participantId: String, state: RTCFrameCryptorState) {
+    /// Apple delegate entry point: maps `EngineFrameCryptorState` to the shared transition handler.
+    func handleFrameCryptorStateTransition(participantId: String, state: EngineFrameCryptorState) {
         let description: String
         switch state {
         case .decryptionFailed: description = "decryptionFailed"
@@ -2353,7 +2353,7 @@ public actor RTCSession {
         }
     }
 
-    static let factory = RTCPeerConnectionFactory()
+    static let factory = EnginePeerConnectionFactory()
 #endif
     
     /// Creates a session.
@@ -2448,7 +2448,7 @@ public actor RTCSession {
         // DECRYPTIONFAILED (delegate event) instead of silently dropping frames forever.
         // 32 consecutive failures ≈ 1s of video; explicit setKey always recovers.
         // ratchetWindowSize 8 lets the receiver catch up when a sender ratchets forward.
-        keyProvider = RTCFrameCryptorKeyProvider(
+        keyProvider = EngineFrameCryptorKeyProvider(
             ratchetSalt: ratchetSalt,
             ratchetWindowSize: 8,
             sharedKeyMode: frameEncryptionKeyMode == .shared,
@@ -2756,7 +2756,7 @@ enum ConnectionErrors: Error, Sendable {
 }
 
 /// Minimal state used when sequencing peer-connection operations.
-enum PeerConnectionState: Sendable {
+enum RemoteDescriptionState: Sendable {
     case setRemote, none
 }
 

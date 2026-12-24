@@ -53,9 +53,9 @@ struct PictureInPictureAfterShareTests {
         let session = await RTCSession(iceServers: [], username: "u", password: "p", delegate: nil)
         await session.callState.createStreams(with: call)
         let peerConnection = try #require(RTCSession.factory.peerConnection(
-            with: RTCConfiguration(), constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: nil))
+            with: EnginePeerConnectionConfiguration(), constraints: EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: nil))
         let keys = try await KeyManager().generateSenderIdentity(connectionId: id, secretName: "alice")
-        let wrapper = RTCPeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[PictureInPicture]"),
+        let wrapper = EnginePeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[PictureInPicture]"),
                                                        continuation: AsyncStream<PeerConnectionNotifications?>.makeStream().continuation)
         await session.connectionManager.addConnection(RTCConnection(
             id: id, peerConnection: peerConnection, delegateWrapper: wrapper, sender: "alice", recipient: "#\(id)",
@@ -63,7 +63,7 @@ struct PictureInPictureAfterShareTests {
         /// `name` sends their camera, or no longer does.
         func camera(of name: String, isOn: Bool) async throws {
             var connection = try #require(await session.connectionManager.findConnection(with: id))
-            connection.remoteVideoTracksByParticipantId[name] = isOn ? RTCVideoTrack(trackId: "video_\(name)_\(id)") : nil
+            connection.remoteVideoTracksByParticipantId[name] = isOn ? EngineVideoTrack(trackId: "video_\(name)_\(id)") : nil
             await session.connectionManager.updateConnection(id: id, with: connection)
             await session.notifyRemoteParticipantTrackChanged(
                 RemoteParticipantTrackEvent(connectionId: id, participantId: name, kind: "video", isActive: isOn))

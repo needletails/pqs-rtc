@@ -23,21 +23,21 @@ import QuartzCore
 import NeedleTailLogger
 
 /// Captures a macOS display or window via ScreenCaptureKit and pushes frames
-/// into a WebRTC `RTCVideoSource`.
+/// into a WebRTC `EngineVideoSource`.
 final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
 
     private let logger = NeedleTailLogger("[MacScreenCaptureSource]")
     private var stream: SCStream?
-    private weak var videoSource: RTCVideoSource?
+    private weak var videoSource: EngineVideoSource?
     private let kNanosecondsPerSecond: Float64 = 1_000_000_000
-    private lazy var capturer = RTCVideoCapturer()
+    private lazy var capturer = EngineVideoCapturer()
     private let screenSampleQueue = DispatchQueue(label: "com.needletails.pqsrtc.mac-screen-capture.video", qos: .userInteractive)
     private let audioSampleQueue = DispatchQueue(label: "com.needletails.pqsrtc.mac-screen-capture.audio", qos: .userInitiated)
     private var loggedAudioConversionFailure = false
     private let onUnexpectedStop: (@Sendable () -> Void)?
     private let systemAudioEgress: ScreenShareSystemAudioEgress
     private let localPreviewLock = NSLock()
-    private var localPreviewRenderers: [RTCVideoRenderWrapper] = []
+    private var localPreviewRenderers: [EngineVideoRenderWrapper] = []
     private var loggedFirstLocalPreviewFrame = false
     private var loggedFirstSystemAudioFrame = false
     private var loggedFirstNonSilentSystemAudioFrame = false
@@ -63,7 +63,7 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
     }
 
     /// Begin capture for the given target and deliver frames to `videoSource`.
-    func startCapture(target: ScreenShareTarget, videoSource: RTCVideoSource) async throws {
+    func startCapture(target: ScreenShareTarget, videoSource: EngineVideoSource) async throws {
         try await startCapture(
             target: target,
             options: ScreenShareOptions(),
@@ -75,7 +75,7 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
     func startCapture(
         target: ScreenShareTarget,
         options: ScreenShareOptions,
-        videoSource: RTCVideoSource
+        videoSource: EngineVideoSource
     ) async throws {
         if stream != nil {
             await stopCapture()
@@ -187,7 +187,7 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
         logger.log(level: .info, message: "Screen capture stopped")
     }
 
-    func addLocalPreviewRenderer(_ renderer: RTCVideoRenderWrapper) {
+    func addLocalPreviewRenderer(_ renderer: EngineVideoRenderWrapper) {
         localPreviewLock.withLock {
             guard !localPreviewRenderers.contains(where: { $0 === renderer }) else { return }
             localPreviewRenderers.append(renderer)
@@ -195,7 +195,7 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
         }
     }
 
-    func removeLocalPreviewRenderer(_ renderer: RTCVideoRenderWrapper) {
+    func removeLocalPreviewRenderer(_ renderer: EngineVideoRenderWrapper) {
         localPreviewLock.withLock {
             localPreviewRenderers.removeAll { $0 === renderer }
         }
@@ -208,7 +208,7 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
         }
     }
 
-    private func deliverLocalPreviewFrame(_ frame: RTCVideoFrame) {
+    private func deliverLocalPreviewFrame(_ frame: EngineVideoFrame) {
         let (renderers, shouldLogFirstFrame) = localPreviewLock.withLock {
             let shouldLog = !loggedFirstLocalPreviewFrame && !localPreviewRenderers.isEmpty
             if shouldLog {
@@ -312,8 +312,8 @@ extension MacScreenCaptureSource: SCStreamOutput {
 
         let timestampSeconds = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
         let timeStampNs = (timestampSeconds.isFinite ? timestampSeconds : CACurrentMediaTime()) * kNanosecondsPerSecond
-        let rtcPixelBuffer = RTCCVPixelBuffer(pixelBuffer: pixelBuffer)
-        let frame = RTCVideoFrame(buffer: rtcPixelBuffer, rotation: ._0, timeStampNs: Int64(timeStampNs))
+        let rtcPixelBuffer = EnginePixelBuffer(pixelBuffer: pixelBuffer)
+        let frame = EngineVideoFrame(buffer: rtcPixelBuffer, rotation: ._0, timeStampNs: Int64(timeStampNs))
         deliverLocalPreviewFrame(frame)
         videoSource?.capturer(capturer, didCapture: frame)
     }

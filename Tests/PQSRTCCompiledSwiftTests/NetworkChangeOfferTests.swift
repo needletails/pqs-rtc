@@ -56,7 +56,7 @@ struct NetworkChangeOfferTests {
         let connection = try #require(await session.connectionManager.findConnection(with: call.sharedCommunicationId)).peerConnection
         func answer() async throws {
             try await sfu.setRemoteDescription(.init(type: .offer, sdp: try #require(connection.localDescription?.sdp)))
-            try await connection.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: try await sfu.setLocalDescription().sdp))
+            try await connection.setRemoteDescription(EngineSessionDescription(type: .answer, sdp: try await sfu.setLocalDescription().sdp))
         }
         try await answer()
         await session.callState.transition(to: .connecting(.outbound(.voice), call))

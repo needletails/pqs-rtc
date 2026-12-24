@@ -13,9 +13,9 @@ struct RemoteCameraOwnershipTests {
         case negotiationFailed(String)
     }
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -30,7 +30,7 @@ struct RemoteCameraOwnershipTests {
         )
         let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         _ = stream
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: id,
             logger: NeedleTailLogger("[RemoteCameraOwnershipTests]"),
             continuation: continuation
@@ -56,13 +56,13 @@ struct RemoteCameraOwnershipTests {
         )
     }
 
-    private func makeCameraTrack(trackId: String = "f408cb20-8392-4dcc-bcc8-a5d94add83d6") -> RTCVideoTrack {
+    private func makeCameraTrack(trackId: String = "f408cb20-8392-4dcc-bcc8-a5d94add83d6") -> EngineVideoTrack {
         let source = RTCSession.factory.videoSource()
         return RTCSession.factory.videoTrack(with: source, trackId: trackId)
     }
 
     private func negotiateCameraOntoReceiver(
-        receiver: RTCPeerConnection,
+        receiver: EnginePeerConnection,
         participantId: String,
         trackId: String
     ) async throws -> String {
@@ -72,7 +72,7 @@ struct RemoteCameraOwnershipTests {
             throw TestError.negotiationFailed("Failed to add camera sender track")
         }
 
-        let offerConstraints = RTCMediaConstraints(
+        let offerConstraints = EngineMediaConstraints(
             mandatoryConstraints: [
                 "OfferToReceiveAudio": "false",
                 "OfferToReceiveVideo": "false",
@@ -83,7 +83,7 @@ struct RemoteCameraOwnershipTests {
         try await sender.setLocalDescription(offer)
         try await receiver.setRemoteDescription(offer)
 
-        let answerConstraints = RTCMediaConstraints(
+        let answerConstraints = EngineMediaConstraints(
             mandatoryConstraints: [
                 "OfferToReceiveAudio": "false",
                 "OfferToReceiveVideo": "true",

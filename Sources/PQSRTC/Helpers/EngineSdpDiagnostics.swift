@@ -1,7 +1,7 @@
 import Foundation
 
 
-enum RTCSdpDiagnostics {
+enum EngineSdpDiagnostics {
     private struct Section {
         var kind: String
         var mid: String?
@@ -88,13 +88,13 @@ enum RTCSdpDiagnostics {
 }
 
 #if !os(Android)
-enum RTCPeerConnectionMediaDiagnostics {
-    private static func describeTrack(_ track: RTCMediaStreamTrack?) -> String {
+enum EnginePeerConnectionMediaDiagnostics {
+    private static func describeTrack(_ track: EngineMediaTrack?) -> String {
         guard let track else { return "nil" }
         return "\(track.kind):\(track.trackId):enabled=\(track.isEnabled):ready=\(track.readyState.rawValue)"
     }
 
-    static func summary(_ peerConnection: RTCPeerConnection) -> String {
+    static func summary(_ peerConnection: EnginePeerConnection) -> String {
         let transceivers = peerConnection.transceivers.enumerated().map { index, transceiver in
             "#\(index)(media=\(transceiver.mediaType),recv=\(describeTrack(transceiver.receiver.track)),send=\(describeTrack(transceiver.sender.track)))"
         }.joined(separator: ";")

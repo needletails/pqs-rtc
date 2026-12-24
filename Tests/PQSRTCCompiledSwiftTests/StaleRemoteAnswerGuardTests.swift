@@ -16,7 +16,7 @@ struct StaleRemoteAnswerGuardTests {
         let exchange = try source("Sources/PQSRTC/RTCSession+Exchange.swift")
 
         let androidSetRemote = try SourceContract.sourceBody(
-            of: "setRemote(\n        sdp: RTCSessionDescription,",
+            of: "setRemote(\n        sdp: EngineSessionDescription,",
             in: exchange
         )
         #expect(androidSetRemote.contains("isStaleRemoteAnswer("),
@@ -24,7 +24,7 @@ struct StaleRemoteAnswerGuardTests {
         #expect(androidSetRemote.contains("return .dropped"))
 
         let appleSetRemote = try SourceContract.sourceBody(
-            of: "setRemote(\n        sdp: RTCSessionDescription,",
+            of: "setRemote(\n        sdp: EngineSessionDescription,",
             in: exchange
         )
         #expect(appleSetRemote.contains("isStaleRemoteAnswer("))
@@ -67,8 +67,8 @@ struct StaleRemoteAnswerGuardTests {
         try await session.startCall(call)
 
         // A fresh peer connection has no offer outstanding: its signaling state is stable.
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -80,7 +80,7 @@ struct StaleRemoteAnswerGuardTests {
         await session.connectionManager.addConnection(RTCConnection(
             id: call.sharedCommunicationId,
             peerConnection: peerConnection,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: call.sharedCommunicationId,
                 logger: NeedleTailLogger("[StaleRemoteAnswerGuardTests]"),
                 continuation: continuation
@@ -94,7 +94,7 @@ struct StaleRemoteAnswerGuardTests {
         ))
 
         let result = try await session.setRemote(
-            sdp: RTCSessionDescription(type: .answer, sdp: "v=0\r\n"),
+            sdp: EngineSessionDescription(type: .answer, sdp: "v=0\r\n"),
             call: call
         )
         #expect(result == .dropped)

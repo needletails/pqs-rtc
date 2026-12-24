@@ -200,13 +200,13 @@ extension RTCSession {
 
 #if os(Android)
         let remoteApplyResult = try await setRemote(
-            sdp: RTCSessionDescription(
+            sdp: EngineSessionDescription(
                 type: .offer,
                 sdp: modified),
             call: call)
 #else
         let remoteApplyResult = try await setRemote(sdp:
-                                RTCSessionDescription(
+                                EngineSessionDescription(
                                     type: sdp.type.rtcSdpType,
                                     sdp: modified),
                             call: call)
@@ -287,7 +287,7 @@ extension RTCSession {
                         level: .info,
                         message: "Rolling back local SFU offer to accept inbound renegotiation offer for \(call.sharedCommunicationId)")
                     try await connection.peerConnection.setLocalDescription(
-                        RTCSessionDescription(type: .rollback, sdp: ""))
+                        EngineSessionDescription(type: .rollback, sdp: ""))
                     if hadStoppedLocalScreenShare {
                         await enforceAppleOutboundScreenShareStoppedAfterSfuOfferRollback(
                             connectionId: connection.id
@@ -342,13 +342,13 @@ extension RTCSession {
 #endif
 #if os(Android)
         let remoteApplyResult = try await setRemote(
-            sdp: RTCSessionDescription(
+            sdp: EngineSessionDescription(
                 type: .offer,
                 sdp: modified),
             call: call)
 #else
         let remoteApplyResult = try await setRemote(sdp:
-                                RTCSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
+                                EngineSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
                             call: call)
 #endif
         guard remoteApplyResult == .applied else { throw RTCSessionError.connectionNotFound }
@@ -682,13 +682,13 @@ extension RTCSession {
 
 #if os(Android)
         let remoteApplyResult = try await setRemote(
-            sdp: RTCSessionDescription(
+            sdp: EngineSessionDescription(
                 type: .answer,
                 sdp: modified),
             call: call)
 #else
         let remoteApplyResult = try await setRemote(sdp:
-                                RTCSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
+                                EngineSessionDescription(type: sdp.type.rtcSdpType, sdp: modified),
                             call: call)
 #endif
         guard remoteApplyResult == .applied else { return }
@@ -1052,7 +1052,7 @@ extension RTCSession {
             var sdp: SessionDescription
 #if os(Android)
             // Generate SDP offer using the new SDPHandler
-            var description: RTCSessionDescription = try await generateSDPOffer(for: connection, hasAudio: true, hasVideo: hasVideo)
+            var description: EngineSessionDescription = try await generateSDPOffer(for: connection, hasAudio: true, hasVideo: hasVideo)
 
             let modified = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(
                 session: self,
@@ -1060,9 +1060,9 @@ extension RTCSession {
                 supportsVideo: hasVideo
             )
 
-            description = RTCSessionDescription(type: description.type, sdp: modified)
+            description = EngineSessionDescription(type: description.type, sdp: modified)
 
-            logger.log(level: .info, message: "Android Modified Offer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
+            logger.log(level: .info, message: "Android Modified Offer SDP summary connection=\(connection.id): \(EngineSdpDiagnostics.summary(description.sdp))")
 
             logger.log(level: .info, message: "Generated SDP offer for call: \(call.sharedCommunicationId)")
             try await self.rtcClient.setLocalDescription(description)
@@ -1072,7 +1072,7 @@ extension RTCSession {
 #if !os(Android)
             await ensureAppleOutboundScreenShareBeforeSfuNegotiation(connection: connection)
 #endif
-            var description: RTCSessionDescription = try await generateSDPOffer(
+            var description: EngineSessionDescription = try await generateSDPOffer(
                 for: connection,
                 hasAudio: true,
                 hasVideo: hasVideo,
@@ -1085,7 +1085,7 @@ extension RTCSession {
                 supportsVideo: hasVideo
             )
 
-            description = RTCSessionDescription(type: description.type, sdp: modified)
+            description = EngineSessionDescription(type: description.type, sdp: modified)
 
             logger.log(level: .info, message: "Modified offer SDP bytes=\(description.sdp.utf8.count)")
 
@@ -1162,7 +1162,7 @@ extension RTCSession {
             var sdp: SessionDescription
 #if os(Android)
             // Generate SDP answer using the new SDPHandler
-            var description: RTCSessionDescription = try await generateSDPAnswer(for: connection, hasAudio: true, hasVideo: call.supportsVideo)
+            var description: EngineSessionDescription = try await generateSDPAnswer(for: connection, hasAudio: true, hasVideo: call.supportsVideo)
 
             // Modify SDP for specific requirements. SFU group answers must preserve relay
             // recvonly/inactive m-lines generated by WebRTC; upgrading those to bare sendrecv
@@ -1205,9 +1205,9 @@ extension RTCSession {
                     stripSsrcLines: false,
                     preserveAudioDirectionsForMids: Self.audioMids(in: description.sdp))
             }
-            description = RTCSessionDescription(type: description.type, sdp: modified)
+            description = EngineSessionDescription(type: description.type, sdp: modified)
 
-            logger.log(level: .info, message: "Android Modified Answer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
+            logger.log(level: .info, message: "Android Modified Answer SDP summary connection=\(connection.id): \(EngineSdpDiagnostics.summary(description.sdp))")
 
             logger.log(level: .info, message: "Generated SDP answer for call: \(call.sharedCommunicationId)")
             logger.log(level: .info, message: "Android applying local answer SDP connection=\(connection.id)")
@@ -1226,7 +1226,7 @@ extension RTCSession {
                 )
             }
 #endif
-            var description: RTCSessionDescription = try await generateSDPAnswer(for: connection, hasAudio: true, hasVideo: call.supportsVideo)
+            var description: EngineSessionDescription = try await generateSDPAnswer(for: connection, hasAudio: true, hasVideo: call.supportsVideo)
             let remoteDescriptionSdp = connection.peerConnection.remoteDescription?.sdp ?? ""
             let modified = await ScreenShareGroupCallSDPPolicy.applyAnswerModificationPlan(
                 session: self,
@@ -1236,7 +1236,7 @@ extension RTCSession {
                 supportsVideo: call.supportsVideo
             )
 
-            description = RTCSessionDescription(type: description.type, sdp: modified)
+            description = EngineSessionDescription(type: description.type, sdp: modified)
 
             logger.log(level: .info, message: "Modified answer SDP bytes=\(description.sdp.utf8.count)")
 
@@ -1298,7 +1298,7 @@ extension RTCSession {
             return .dropped
         }
         let stateKey = call.sharedCommunicationId.normalizedConnectionId
-        pcState = PeerConnectionState.setRemote
+        pcState = RemoteDescriptionState.setRemote
         pcStateByConnectionId[stateKey] = .setRemote
         logger.log(level: .info, message: "Successfully set remote SDP for call: \(call.sharedCommunicationId)")
 
@@ -1322,7 +1322,7 @@ extension RTCSession {
 #if os(Android)
     @discardableResult
     func setRemote(
-        sdp: RTCSessionDescription,
+        sdp: EngineSessionDescription,
         call: Call
     ) async throws -> RemoteDescriptionApplyResult {
         logger.log(level: .info, message: "Setting remote SDP for call: \(call.sharedCommunicationId)")
@@ -1363,7 +1363,7 @@ extension RTCSession {
                 stripSsrcLines: false,
                 preserveAudioDirectionsForMids: preserveAudioDirectionsForMids,
                 preserveVideoDirectionsForMids: prepared.preserveVideoDirectionsForMids)
-            modifiedSdp = RTCSessionDescription(type: sdp.type, sdp: modified)
+            modifiedSdp = EngineSessionDescription(type: sdp.type, sdp: modified)
 
             // Set remote SDP using the new SDPHandler
             try await setRemoteSDP(modifiedSdp, for: connection)
@@ -1397,7 +1397,7 @@ extension RTCSession {
 
     @discardableResult
     func setRemote(
-        sdp: RTCSessionDescription,
+        sdp: EngineSessionDescription,
         call: Call
     ) async throws -> RemoteDescriptionApplyResult {
         logger.log(level: .info, message: "Setting remote SDP for call: \(call.sharedCommunicationId)")
@@ -1441,7 +1441,7 @@ extension RTCSession {
                 stripSsrcLines: false,
                 preserveAudioDirectionsForMids: preserveAudioDirectionsForMids,
                 preserveVideoDirectionsForMids: preserveVideoDirectionsForMids)
-            modifiedSdp = RTCSessionDescription(type: sdp.type, sdp: modified)
+            modifiedSdp = EngineSessionDescription(type: sdp.type, sdp: modified)
 
             // Set remote SDP using the new SDPHandler
             try await setRemoteSDP(modifiedSdp, for: connection)
@@ -1477,7 +1477,7 @@ extension RTCSession {
     }
 
     private func recoverFromScreenShareAnswerSetRemoteFailureIfNeeded(
-        sdp: RTCSessionDescription,
+        sdp: EngineSessionDescription,
         call: Call,
         errorDescription: String
     ) async -> Bool {
@@ -1497,7 +1497,7 @@ extension RTCSession {
         if connection.peerConnection.signalingState == .haveLocalOffer {
             do {
                 try await connection.peerConnection.setLocalDescription(
-                    RTCSessionDescription(type: .rollback, sdp: "")
+                    EngineSessionDescription(type: .rollback, sdp: "")
                 )
             } catch {
                 logger.log(level: .warning, message: "Failed to rollback failed screen-share offer: \(error)")
@@ -1522,7 +1522,7 @@ extension RTCSession {
         }
         let state = pcStateByConnectionId[stateKey] ?? pcState
         logger.log(level: .info, message: "Current pcState: \(state), checking if ready to process candidates")
-        if state == PeerConnectionState.setRemote {
+        if state == RemoteDescriptionState.setRemote {
             logger.log(level: .info, message: "Processing candidates for call: \(call.sharedCommunicationId)")
             try await processAllQueuedCandidates(connection: connection, consumer: consumer)
         } else {
@@ -1540,14 +1540,14 @@ extension RTCSession {
             //we need to find if last id contained in deq
             let iceCandidate = candidate.item
 #if !os(Android)
-            let ice: RTCIceCandidate = RTCIceCandidate(
+            let ice: EngineIceCandidate = EngineIceCandidate(
                 sdp: iceCandidate.sdp,
                 sdpMLineIndex: iceCandidate.sdpMLineIndex,
                 sdpMid: iceCandidate.sdpMid
             )
             try await connection.peerConnection.add(ice)
 #elseif os(Android)
-            let ice: RTCIceCandidate = RTCIceCandidate(sdp: iceCandidate.sdp, sdpMLineIndex: iceCandidate.sdpMLineIndex, sdpMid: iceCandidate.sdpMid ?? "")
+            let ice: EngineIceCandidate = EngineIceCandidate(sdp: iceCandidate.sdp, sdpMLineIndex: iceCandidate.sdpMLineIndex, sdpMid: iceCandidate.sdpMid ?? "")
             try await self.rtcClient.addIceCandidate(ice)
 #endif
             lastId = iceCandidate.id
@@ -1569,14 +1569,14 @@ extension RTCSession {
             case NTASequenceStateMachine.NextNTAResult.ready(let candidate):
                 let iceCandidate = candidate.item
 #if !os(Android)
-                let ice: RTCIceCandidate = RTCIceCandidate(
+                let ice: EngineIceCandidate = EngineIceCandidate(
                     sdp: iceCandidate.sdp,
                     sdpMLineIndex: iceCandidate.sdpMLineIndex,
                     sdpMid: iceCandidate.sdpMid
                 )
                 try await connection.peerConnection.add(ice)
 #elseif os(Android)
-                let ice: RTCIceCandidate = RTCIceCandidate(sdp: iceCandidate.sdp, sdpMLineIndex: iceCandidate.sdpMLineIndex, sdpMid: iceCandidate.sdpMid ?? "")
+                let ice: EngineIceCandidate = EngineIceCandidate(sdp: iceCandidate.sdp, sdpMLineIndex: iceCandidate.sdpMLineIndex, sdpMid: iceCandidate.sdpMid ?? "")
                 try await self.rtcClient.addIceCandidate(ice)
 #endif
                 lastId = iceCandidate.id

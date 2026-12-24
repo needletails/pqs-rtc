@@ -8,24 +8,24 @@ import Testing
 struct WebRTCStateWrappersTests {
     @Test
     func signalingStateDescriptionMapping() {
-        #expect(RTCSignalingState.stable.description == "stable")
-        #expect(RTCSignalingState.haveLocalOffer.description == "haveLocalOffer")
-        #expect(RTCSignalingState.haveRemoteOffer.description == "haveRemoteOffer")
+        #expect(EngineSignalingState.stable.description == "stable")
+        #expect(EngineSignalingState.haveLocalOffer.description == "haveLocalOffer")
+        #expect(EngineSignalingState.haveRemoteOffer.description == "haveRemoteOffer")
     }
 
     @Test
     func iceGatheringStateDescriptionMapping() {
-        #expect(RTCIceGatheringState.new.description == "new")
-        #expect(RTCIceGatheringState.gathering.description == "gathering")
-        #expect(RTCIceGatheringState.complete.description == "complete")
+        #expect(EngineIceGatheringState.new.description == "new")
+        #expect(EngineIceGatheringState.gathering.description == "gathering")
+        #expect(EngineIceGatheringState.complete.description == "complete")
     }
 
     @Test
     func iceConnectionStateDescriptionMapping() {
-        #expect(RTCIceConnectionState.new.description == "new")
-        #expect(RTCIceConnectionState.checking.description == "checking")
-        #expect(RTCIceConnectionState.connected.description == "connected")
-        #expect(RTCIceConnectionState.failed.description == "failed")
+        #expect(EngineIceConnectionState.new.description == "new")
+        #expect(EngineIceConnectionState.checking.description == "checking")
+        #expect(EngineIceConnectionState.connected.description == "connected")
+        #expect(EngineIceConnectionState.failed.description == "failed")
     }
 }
 #endif

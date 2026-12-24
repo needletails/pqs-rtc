@@ -20,7 +20,7 @@ import Foundation
 /// Errors that can occur during session description operations.
 enum SessionDescriptionError: Error, Sendable {
     case invalidSDP(String)
-    case unknownSdpType(RTCSdpType)
+    case unknownSdpType(EngineSdpType)
     case conversionFailed(String)
     case invalidType(String)
     
@@ -38,18 +38,18 @@ enum SessionDescriptionError: Error, Sendable {
     }
 }
 
-/// A Swift wrapper over `RTCSessionDescription` for easy encoding and decoding.
+/// A Swift wrapper over `EngineSessionDescription` for easy encoding and decoding.
 ///
 /// This struct provides a safe, thread-safe interface for working with WebRTC session descriptions
 /// in production environments. It includes validation and error handling for robust operation.
 ///
 /// ## Usage
 /// ```swift
-/// // Create from RTCSessionDescription
-/// let rtcDescription = RTCSessionDescription(type: .offer, sdp: "v=0\r\no=...")
+/// // Create from EngineSessionDescription
+/// let rtcDescription = EngineSessionDescription(type: .offer, sdp: "v=0\r\no=...")
 /// let description = SessionDescription(from: rtcDescription)
 ///
-/// // Convert back to RTCSessionDescription
+/// // Convert back to EngineSessionDescription
 /// let rtcDescription = description.rtcSessionDescription
 /// ```
 ///
@@ -65,7 +65,7 @@ public struct SessionDescription: Codable, Sendable {
     /// Determines the role and purpose of this description in the WebRTC negotiation process.
     public let type: SdpType
     
-    /// Initializes a new instance of `SessionDescription` from an `RTCSessionDescription`.
+    /// Initializes a new instance of `SessionDescription` from an `EngineSessionDescription`.
     ///
     /// Creates a Swift wrapper around the WebRTC session description with validation
     /// for production safety.
@@ -73,7 +73,7 @@ public struct SessionDescription: Codable, Sendable {
     /// - Parameter rtcSessionDescription: The WebRTC session description to wrap
     ///
     /// - Throws: `SessionDescriptionError` if the description data is invalid
-    init(fromRTC rtcSessionDescription: RTCSessionDescription) throws {
+    init(fromRTC rtcSessionDescription: EngineSessionDescription) throws {
         // Validate input parameters for production safety
         guard !rtcSessionDescription.sdp.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty else {
             throw SessionDescriptionError.invalidSDP("SDP cannot be empty")
@@ -81,29 +81,29 @@ public struct SessionDescription: Codable, Sendable {
         
         self.sdp = rtcSessionDescription.sdp.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
         
-        // Safely convert RTCSdpType to our enum
+        // Safely convert EngineSdpType to our enum
         switch rtcSessionDescription.type {
-        case RTCSdpType.offer:
+        case EngineSdpType.offer:
             self.type = .offer
-        case RTCSdpType.prAnswer:
+        case EngineSdpType.prAnswer:
             self.type = .prAnswer
-        case RTCSdpType.answer:
+        case EngineSdpType.answer:
             self.type = .answer
-        case RTCSdpType.rollback:
+        case EngineSdpType.rollback:
             self.type = .rollback
         @unknown default:
             throw SessionDescriptionError.unknownSdpType(rtcSessionDescription.type)
         }
     }
     
-    /// Converts this Swift wrapper back to a WebRTC `RTCSessionDescription`.
+    /// Converts this Swift wrapper back to a WebRTC `EngineSessionDescription`.
     ///
     /// This method safely converts the validated Swift struct back to the WebRTC type
     /// for use in WebRTC operations.
     ///
-    /// - Returns: A `RTCSessionDescription` instance with the same data
-    var rtcSessionDescription: RTCSessionDescription {
-        return RTCSessionDescription(type: self.type.rtcSdpType, sdp: self.sdp)
+    /// - Returns: A `EngineSessionDescription` instance with the same data
+    var rtcSessionDescription: EngineSessionDescription {
+        return EngineSessionDescription(type: self.type.rtcSdpType, sdp: self.sdp)
     }
     
     // MARK: - Production Helper Methods
@@ -134,7 +134,7 @@ public struct SessionDescription: Codable, Sendable {
     }
 }
 
-/// A Swift enum wrapper over `RTCSdpType` for easy encoding and decoding.
+/// A Swift enum wrapper over `EngineSdpType` for easy encoding and decoding.
 ///
 /// This enum provides a safe, thread-safe interface for working with WebRTC SDP types
 /// in production environments. It includes validation and error handling for robust operation.
@@ -153,7 +153,7 @@ public enum SdpType: String, Codable, Sendable, CaseIterable {
     case answer = "answer"
     case rollback = "rollback"
     
-    var rtcSdpType: RTCSdpType {
+    var rtcSdpType: EngineSdpType {
         switch self {
         case .offer:    return .offer
         case .answer:   return .answer

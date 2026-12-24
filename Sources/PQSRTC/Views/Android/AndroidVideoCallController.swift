@@ -1946,7 +1946,7 @@ public actor AndroidVideoCallController: CallActionDelegate {
     private func resolvedLiveTrackForPostEpisodeSessionStoreBind(
         connectionId: String,
         participantId: String
-    ) async -> RTCVideoTrack? {
+    ) async -> EngineVideoTrack? {
         if let storedTrack = await session.androidMappedLiveRemoteCameraTrack(
             connectionId: connectionId,
             participantId: participantId,
@@ -2276,9 +2276,9 @@ public actor AndroidVideoCallController: CallActionDelegate {
         connectionId: String,
         participantId: String,
         view: AndroidSampleCaptureView
-    ) async -> RTCVideoTrack? {
+    ) async -> EngineVideoTrack? {
         let normalizedConnectionId = connectionId.normalizedConnectionId
-        func storedLiveTrack() async -> RTCVideoTrack? {
+        func storedLiveTrack() async -> EngineVideoTrack? {
             guard let storedTrack = await session.androidMappedLiveRemoteCameraTrack(
                 connectionId: connectionId,
                 participantId: participantId,
@@ -2354,7 +2354,7 @@ public actor AndroidVideoCallController: CallActionDelegate {
         participantId: String,
         view: AndroidSampleCaptureView,
         preferFreshWhenAttachedWrapperDead: Bool = false
-    ) async -> RTCVideoTrack? {
+    ) async -> EngineVideoTrack? {
         let normalizedConnectionId = connectionId.normalizedConnectionId
         if preferFreshWhenAttachedWrapperDead,
            !view.attachedTrackIsLive(),
@@ -2436,7 +2436,7 @@ public actor AndroidVideoCallController: CallActionDelegate {
     private func resolveFreshLiveTrackForPendingWrapperRebind(
         connectionId: String,
         participantId: String
-    ) async -> RTCVideoTrack? {
+    ) async -> EngineVideoTrack? {
         if isPostRenegotiationAttachEpisodeActive(for: connectionId.normalizedConnectionId),
            let storedTrack = await session.androidMappedLiveRemoteCameraTrack(
                connectionId: connectionId,
@@ -4074,9 +4074,9 @@ public actor AndroidVideoCallController: CallActionDelegate {
         view: AndroidSampleCaptureView,
         connectionId: String,
         participantId: String,
-        liveTrack: RTCVideoTrack? = nil
+        liveTrack: EngineVideoTrack? = nil
     ) async -> Bool {
-        let probeTrack: RTCVideoTrack?
+        let probeTrack: EngineVideoTrack?
         if let liveTrack {
             probeTrack = liveTrack
         } else {
@@ -4108,9 +4108,9 @@ public actor AndroidVideoCallController: CallActionDelegate {
         view: AndroidSampleCaptureView,
         connectionId: String,
         participantId: String,
-        liveTrack: RTCVideoTrack? = nil
+        liveTrack: EngineVideoTrack? = nil
     ) async -> Bool {
-        let probeTrack: RTCVideoTrack?
+        let probeTrack: EngineVideoTrack?
         if let liveTrack {
             probeTrack = liveTrack
         } else {

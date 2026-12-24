@@ -198,7 +198,7 @@ extension RTCSession {
 
     /// Adds a screen share track to the peer connection as a second video sender.
     ///
-    /// Creates a platform-specific capture source, feeds frames into a new `RTCVideoTrack`,
+    /// Creates a platform-specific capture source, feeds frames into a new `EngineVideoTrack`,
     /// and adds it to the peer connection with a `"screen_"` prefixed stream ID so remote
     /// participants and the SFU can distinguish it from the camera track.
     public func addScreenTrackToStream(
@@ -314,7 +314,7 @@ extension RTCSession {
         if wantsSystemAudio {
             try await beginSystemAudioShareEgress(connectionId: normalizedId, connection: connection)
         }
-        let (screenTrack, updatedConnection): (RTCVideoTrack, RTCConnection)
+        let (screenTrack, updatedConnection): (EngineVideoTrack, RTCConnection)
         do {
             (screenTrack, updatedConnection) = try await createLocalScreenTrack(
                 target: target,
@@ -820,7 +820,7 @@ extension RTCSession {
             return connection
         }
 
-        let initConfig = RTCRtpTransceiverInit()
+        let initConfig = EngineMediaTransceiverOptions()
         initConfig.direction = .inactive
         initConfig.streamIds = [streamId]
 
@@ -855,10 +855,10 @@ extension RTCSession {
 
     #if !os(Android)
     private func addAppleScreenSender(
-        _ screenTrack: RTCVideoTrack,
+        _ screenTrack: EngineVideoTrack,
         streamId: String,
-        to peerConnection: RTCPeerConnection
-    ) -> RTCRtpSender? {
+        to peerConnection: EnginePeerConnection
+    ) -> EngineMediaSender? {
         if let transceiver = reusableAppleScreenTransceiver(in: peerConnection) {
             transceiver.sender.track = screenTrack
             transceiver.sender.streamIds = [streamId]
@@ -920,8 +920,8 @@ extension RTCSession {
     }
 
     private func removeAppleScreenSender(
-        _ sender: RTCRtpSender,
-        from peerConnection: RTCPeerConnection,
+        _ sender: EngineMediaSender,
+        from peerConnection: EnginePeerConnection,
         connection: RTCConnection
     ) {
         let transceiver = appleTransceiver(for: sender, in: peerConnection)
@@ -953,7 +953,7 @@ extension RTCSession {
         }
     }
 
-    private func isReusableAppleScreenShareTransceiver(_ transceiver: RTCRtpTransceiver) -> Bool {
+    private func isReusableAppleScreenShareTransceiver(_ transceiver: EngineMediaTransceiver) -> Bool {
         guard transceiver.sender.track == nil else { return false }
         switch transceiver.direction {
         case .inactive, .recvOnly:
@@ -963,19 +963,19 @@ extension RTCSession {
         }
     }
 
-    private func isInactiveAppleScreenShareTransceiver(_ transceiver: RTCRtpTransceiver) -> Bool {
+    private func isInactiveAppleScreenShareTransceiver(_ transceiver: EngineMediaTransceiver) -> Bool {
         guard transceiver.sender.track == nil else { return false }
         let hasScreenStreamId = transceiver.sender.streamIds.contains(where: Self.isScreenShareId)
         return hasScreenStreamId && isReusableAppleScreenShareTransceiver(transceiver)
     }
 
-    private func isInactiveDedicatedScreenSlotTransceiver(_ transceiver: RTCRtpTransceiver) -> Bool {
+    private func isInactiveDedicatedScreenSlotTransceiver(_ transceiver: EngineMediaTransceiver) -> Bool {
         transceiver.sender.track == nil && isReusableAppleScreenShareTransceiver(transceiver)
     }
 
     private func reusableAppleScreenTransceiver(
-        in peerConnection: RTCPeerConnection
-    ) -> RTCRtpTransceiver? {
+        in peerConnection: EnginePeerConnection
+    ) -> EngineMediaTransceiver? {
         for transceiver in peerConnection.transceivers where isInactiveAppleScreenShareTransceiver(transceiver) {
             return transceiver
         }
@@ -990,9 +990,9 @@ extension RTCSession {
     }
 
     private func setAppleScreenTransceiverDirection(
-        _ direction: RTCRtpTransceiverDirection,
-        for sender: RTCRtpSender,
-        in peerConnection: RTCPeerConnection,
+        _ direction: EngineMediaDirection,
+        for sender: EngineMediaSender,
+        in peerConnection: EnginePeerConnection,
         reason: String
     ) {
         guard let transceiver = appleTransceiver(for: sender, in: peerConnection) else {
@@ -1003,17 +1003,17 @@ extension RTCSession {
     }
 
     private func setAppleTransceiverDirection(
-        _ direction: RTCRtpTransceiverDirection,
-        transceiver: RTCRtpTransceiver,
+        _ direction: EngineMediaDirection,
+        transceiver: EngineMediaTransceiver,
         reason: String
     ) {
         transceiver.setDirection(direction)
     }
 
     private func appleTransceiver(
-        for sender: RTCRtpSender,
-        in peerConnection: RTCPeerConnection
-    ) -> RTCRtpTransceiver? {
+        for sender: EngineMediaSender,
+        in peerConnection: EnginePeerConnection
+    ) -> EngineMediaTransceiver? {
         let senderId = sender.senderId
         let trackId = sender.track?.trackId
         return peerConnection.transceivers.first { transceiver in
@@ -1029,13 +1029,13 @@ extension RTCSession {
     // MARK: - Internal: create local screen track
 
 #if !os(Android)
-    /// Creates the platform-specific capture source + RTCVideoSource, starts feeding
+    /// Creates the platform-specific capture source + EngineVideoSource, starts feeding
     /// frames, and returns the configured screen track.
     internal func createLocalScreenTrack(
         target: ScreenShareTarget,
         options: ScreenShareOptions = ScreenShareOptions(),
         with connection: RTCConnection
-    ) async throws -> (RTCVideoTrack, RTCConnection) {
+    ) async throws -> (EngineVideoTrack, RTCConnection) {
         let videoSource = RTCSession.factory.screenSource()
 
         let screenTrackId = "\(Self.screenTrackPrefix)\(connection.localParticipantId)_\(connection.id)"
@@ -1114,7 +1114,7 @@ extension RTCSession {
             throw RTCSessionError.mediaError("Screen share stopped before capture started.")
         }
         updatedConnection.localScreenTrack = screenTrack
-        updatedConnection.screenCaptureWrapper = RTCVideoCaptureWrapper(delegate: videoSource)
+        updatedConnection.screenCaptureWrapper = EngineVideoCaptureWrapper(delegate: videoSource)
         await connectionManager.updateConnection(id: connection.id, with: updatedConnection)
         return (screenTrack, updatedConnection)
     }
@@ -1756,8 +1756,8 @@ extension RTCSession {
 
     func isLocalAudioEgressDisabled(on connection: RTCConnection) -> Bool {
         for sender in connection.peerConnection.senders {
-            guard sender.track?.kind == kRTCMediaStreamTrackKindAudio else { continue }
-            if let track = sender.track as? RTCAudioTrack, !track.isEnabled {
+            guard sender.track?.kind == kEngineMediaTrackKindAudio else { continue }
+            if let track = sender.track as? EngineAudioTrack, !track.isEnabled {
                 return true
             }
             let params = sender.parameters

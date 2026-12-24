@@ -38,7 +38,7 @@ struct RemotePictureSharpnessTests {
         CVPixelBufferCreate(nil, 360, 640, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attributes, &created)
         let pixelBuffer = try #require(created)
         for index in 0..<3 {
-            renderer.rtcVideoRenderWrapper.renderFrame(RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: pixelBuffer), rotation: ._0,
+            renderer.rtcVideoRenderWrapper.renderFrame(EngineVideoFrame(buffer: EnginePixelBuffer(pixelBuffer: pixelBuffer), rotation: ._0,
                                                                      timeStampNs: Int64(index) * 33_000_000))
         }
         #expect(try await view.given() == expected)

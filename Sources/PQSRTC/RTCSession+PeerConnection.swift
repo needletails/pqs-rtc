@@ -114,10 +114,10 @@ extension RTCSession {
         rtcClient.retireCurrentNativePeerConnection(connection.peerConnection)
 #elseif !os(Android)
         if connection.localAudioTrack != nil {
-            await setTrackEnabled(RTCAudioTrack.self, isEnabled: false, with: connection)
+            await setTrackEnabled(EngineAudioTrack.self, isEnabled: false, with: connection)
         }
         if connection.localVideoTrack != nil {
-            await setTrackEnabled(RTCVideoTrack.self, isEnabled: false, with: connection)
+            await setTrackEnabled(EngineVideoTrack.self, isEnabled: false, with: connection)
         }
 
         // Capture injection was unbound by the caller and tracks are disabled above; let
@@ -127,7 +127,7 @@ extension RTCSession {
 
         for sender in connection.peerConnection.senders {
             guard let kind = sender.track?.kind,
-                  kind == kRTCMediaStreamTrackKindAudio || kind == kRTCMediaStreamTrackKindVideo
+                  kind == kEngineMediaTrackKindAudio || kind == kEngineMediaTrackKindVideo
             else { continue }
 
             let params = sender.parameters
@@ -199,7 +199,7 @@ extension RTCSession {
 
     /// Creates and configures a new peer connection for a call.
     ///
-    /// This helper constructs the platform-appropriate `RTCPeerConnection` (Apple WebRTC or the
+    /// This helper constructs the platform-appropriate `EnginePeerConnection` (Apple WebRTC or the
     /// Android client wrapper), registers the delegate bridge used to surface peer connection events,
     /// and attaches local media tracks.
     ///
@@ -242,9 +242,9 @@ extension RTCSession {
             policyOverride: selectedIcePolicy)
         
         var connection: RTCConnection?
-        let config = RTCConfiguration()
+        let config = EnginePeerConnectionConfiguration()
         let iceServers = [
-            RTCIceServer(
+            EngineIceServer(
                 urlStrings: Self.iceServerURLs(self.iceServers, connectingToServer: connectsToServer(call)),
                 username: self.username,
                 credential: self.password)
@@ -254,7 +254,7 @@ extension RTCSession {
         config.enableDscp = true
         config.requiresFrameEncryption = enableEncryption
         
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: call.sharedCommunicationId,
             logger: self.logger,
             continuation: peerConnectionNotificationsContinuation)
@@ -265,18 +265,18 @@ extension RTCSession {
         let createdPeerConnection = try rtcClient.makeConnection(with: config, delegate: delegateWrapper.delegate)
 #else
         // Define media constraints. DtlsSrtpKeyAgreement is required to be true to be able to connect with web browsers.
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil,
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil,
                                                      optionalConstraints: [
-                                                        "DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue,
-                                                        "googDscp" : kRTCMediaConstraintsValueTrue])
+                                                        "DtlsSrtpKeyAgreement": kEngineMediaConstraintsValueTrue,
+                                                        "googDscp" : kEngineMediaConstraintsValueTrue])
 
         guard let createdPeerConnection = RTCSession.factory.peerConnection(
             with: config,
             constraints: constraints,
             delegate: delegateWrapper.delegate
         ) else {
-            logger.log(level: .error, message: "Failed to create RTCPeerConnection")
-            throw RTCSessionError.mediaError("Failed to create RTCPeerConnection")
+            logger.log(level: .error, message: "Failed to create EnginePeerConnection")
+            throw RTCSessionError.mediaError("Failed to create EnginePeerConnection")
         }
         
         createdPeerConnection.delegate = delegateWrapper.delegate
@@ -309,8 +309,8 @@ extension RTCSession {
 #endif
         
         guard var connection else {
-            logger.log(level: .error, message: "Failed to create RTCPeerConnection")
-            throw RTCSessionError.mediaError("Failed to create RTCPeerConnection")
+            logger.log(level: .error, message: "Failed to create EnginePeerConnection")
+            throw RTCSessionError.mediaError("Failed to create EnginePeerConnection")
         }
         
         // Add connection to manager BEFORE adding tracks to ensure notifications work
@@ -420,7 +420,7 @@ extension RTCSession {
     #if os(Android)
         // finishEndConnection removes the connection; the reset below must still leave a newer
         // call's PeerConnection alone.
-        var ownPeerConnection: RTCPeerConnection?
+        var ownPeerConnection: EnginePeerConnection?
         if let call {
             ownPeerConnection = await connectionManager.findConnection(with: call.sharedCommunicationId)?.peerConnection
         }
@@ -743,7 +743,7 @@ extension RTCSession {
         stateTask = nil
         await callState.createStreams(with: call)
         handleStateStream()
-        // SFU group bootstrap often creates the `RTCPeerConnection` before the app calls
+        // SFU group bootstrap often creates the `EnginePeerConnection` before the app calls
         // `createStateStream`. In that case `createPeerConnection` already ran
         // `setConnectingIfReady` while `CallStateMachine.currentState` was still `nil`, so
         // the transition was skipped. Once we are `.ready`, retry if a connection exists.
@@ -1128,7 +1128,7 @@ extension RTCSession {
         resetCallAnswerGating()
         
         // Reset connection state
-        pcState = PeerConnectionState.none
+        pcState = RemoteDescriptionState.none
         pcStateByConnectionId.removeAll()
         cancelAllBufferedCandidateDrains()
         readyForCandidatesByConnectionId.removeAll()

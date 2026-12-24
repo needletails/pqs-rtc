@@ -3,8 +3,8 @@ import Testing
 @testable import PQSRTC
 
 #if !os(Android)
-struct RTCFrameCryptorKeyProviderTests {
-    private let provider = RTCFrameCryptorKeyProvider(
+struct EngineFrameCryptorKeyProviderTests {
+    private let provider = EngineFrameCryptorKeyProvider(
         ratchetSalt: Data("salt-for-test".utf8), ratchetWindowSize: 8, sharedKeyMode: false, failureTolerance: 32, keyRingSize: 16)
     private let key = Data(repeating: 7, count: 32)
     /// What Google WebRTC M144's key provider returns for the same salt and key.

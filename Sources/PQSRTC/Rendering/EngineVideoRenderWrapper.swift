@@ -1,5 +1,5 @@
 //
-//  RTCVideoRenderWrapper.swift
+//  EngineVideoRenderWrapper.swift
 //  pqs-rtc
 //
 //  Created by Cole M on 4/1/24.
@@ -21,21 +21,21 @@ import CoreFoundation
 import CoreVideo
 import NeedleTailLogger
 
-final class RTCVideoRenderWrapper: NSObject, RTCVideoRenderer, @unchecked Sendable {
+final class EngineVideoRenderWrapper: NSObject, EngineVideoRenderer, @unchecked Sendable {
     
     let id: String
     let needsRendering: Bool
     private let lock = NSLock()
-    var frameOutput: (@Sendable (RTCVideoFrame?) -> Void)?
+    var frameOutput: (@Sendable (EngineVideoFrame?) -> Void)?
     private let logger: NeedleTailLogger
     
     init(id: String, needsRendering: Bool = true) {
         self.id = id
         self.needsRendering = needsRendering
-        self.logger = NeedleTailLogger("[RTCVideoRenderWrapper:\(id)]")
+        self.logger = NeedleTailLogger("[EngineVideoRenderWrapper:\(id)]")
     }
 
-    func renderFrame(_ frame: RTCVideoFrame?) {
+    func renderFrame(_ frame: EngineVideoFrame?) {
         if needsRendering {
             lock.lock()
             defer { lock.unlock() }
@@ -48,9 +48,9 @@ final class RTCVideoRenderWrapper: NSObject, RTCVideoRenderer, @unchecked Sendab
     /// Produces a frame whose pixel planes remain valid after this method returns.
     ///
     /// **Why this exists:** WebRTC’s decoder often **reuses the same backing memory** for successive
-    /// decoded frames. `RTCVideoRenderer.renderFrame` is synchronous; as soon as it returns, the
+    /// decoded frames. `EngineVideoRenderer.renderFrame` is synchronous; as soon as it returns, the
     /// implementation is free to overwrite those bytes for the next frame. Our pipeline **captures**
-    /// the `RTCVideoFrame` and processes it on **actors / async tasks** (Metal, sample-buffer enqueue,
+    /// the `EngineVideoFrame` and processes it on **actors / async tasks** (Metal, sample-buffer enqueue,
     /// etc.), so without a copy we were sometimes sampling **stale or partially updated** planes.
     ///
     /// That showed up as severe image corruption on the receive path (e.g. **green tint**, blocky
@@ -58,13 +58,13 @@ final class RTCVideoRenderWrapper: NSObject, RTCVideoRenderer, @unchecked Sendab
     ///
     /// **Mitigation:** copy on the WebRTC callback thread *before* yielding to async consumers.
     /// NV12/CVPixelBuffer frames are plane-copied (cheaper than I420 conversion + triple-memcpy).
-    private func makeRenderSafeFrameCopy(_ frame: RTCVideoFrame?) -> RTCVideoFrame? {
+    private func makeRenderSafeFrameCopy(_ frame: EngineVideoFrame?) -> EngineVideoFrame? {
         guard let frame else { return nil }
 
-        if let cvBuffer = frame.buffer as? RTCCVPixelBuffer,
+        if let cvBuffer = frame.buffer as? EnginePixelBuffer,
            let copied = copyPixelBuffer(cvBuffer.pixelBuffer) {
-            return RTCVideoFrame(
-                buffer: RTCCVPixelBuffer(pixelBuffer: copied),
+            return EngineVideoFrame(
+                buffer: EnginePixelBuffer(pixelBuffer: copied),
                 rotation: frame.rotation,
                 timeStampNs: frame.timeStampNs
             )
@@ -72,7 +72,7 @@ final class RTCVideoRenderWrapper: NSObject, RTCVideoRenderer, @unchecked Sendab
 
         let i420Buffer = frame.buffer.toI420()
 
-        let copiedBuffer = RTCMutableI420Buffer(
+        let copiedBuffer = EngineMutableI420Buffer(
             width: i420Buffer.width,
             height: i420Buffer.height,
             strideY: i420Buffer.strideY,
@@ -90,7 +90,7 @@ final class RTCVideoRenderWrapper: NSObject, RTCVideoRenderer, @unchecked Sendab
         memcpy(copiedBuffer.mutableDataU, i420Buffer.dataU, uBytes)
         memcpy(copiedBuffer.mutableDataV, i420Buffer.dataV, vBytes)
 
-        return RTCVideoFrame(
+        return EngineVideoFrame(
             buffer: copiedBuffer,
             rotation: frame.rotation,
             timeStampNs: frame.timeStampNs

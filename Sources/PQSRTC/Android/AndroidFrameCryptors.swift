@@ -25,7 +25,7 @@ final class AndroidFrameCryptorHandlers: Sendable {
     /// Hears the cryptor's name ("video-receiver"), the participant and the state.
     let state = Mutex<(@Sendable (String, String, String) -> Void)?>(nil)
 
-    fileprivate func report(_ kind: AndroidFrameCryptors.Kind, _ participantId: String, _ new: RTCFrameCryptorState) {
+    fileprivate func report(_ kind: AndroidFrameCryptors.Kind, _ participantId: String, _ new: EngineFrameCryptorState) {
         if kind == .videoReceiver, new == .ok { videoReady.withLock { $0 }?(participantId) }
         state.withLock { $0 }?(kind.rawValue, participantId, String(describing: new))
     }
@@ -39,7 +39,7 @@ struct AndroidFrameCryptors {
         case videoReceiver = "video-receiver", audioReceiver = "audio-receiver", screenReceiver = "screen-receiver"
     }
 
-    private final class Observer: NSObject, RTCFrameCryptorDelegate {
+    private final class Observer: NSObject, EngineFrameCryptorDelegate {
         let kind: Kind
         let handlers: AndroidFrameCryptorHandlers
 
@@ -48,16 +48,16 @@ struct AndroidFrameCryptors {
             self.handlers = handlers
         }
 
-        func frameCryptor(_ frameCryptor: RTCFrameCryptor, didStateChangeWithParticipantId participantId: String,
-                          with stateChanged: RTCFrameCryptorState) {
+        func frameCryptor(_ frameCryptor: EngineFrameCryptor, didStateChangeWithParticipantId participantId: String,
+                          with stateChanged: EngineFrameCryptorState) {
             handlers.report(kind, participantId, stateChanged)
         }
     }
 
     private struct Binding {
-        let cryptor: RTCFrameCryptor
+        let cryptor: EngineFrameCryptor
         let observer: Observer
-        var receiver: RTCRtpReceiver?
+        var receiver: EngineMediaReceiver?
 
         func dispose() {
             cryptor.enabled = false
@@ -71,8 +71,8 @@ struct AndroidFrameCryptors {
     }
 
     let handlers: AndroidFrameCryptorHandlers
-    private let factory = RTCPeerConnectionFactory()
-    private(set) var provider: RTCFrameCryptorKeyProvider?
+    private let factory = EnginePeerConnectionFactory()
+    private(set) var provider: EngineFrameCryptorKeyProvider?
     /// Where each participant's newest key is, by name in lower case; "" in shared mode.
     private var newestIndexes: [String: Int32] = [:]
     private var senders: [Kind: Binding] = [:]
@@ -84,11 +84,11 @@ struct AndroidFrameCryptors {
 
     /// Makes the key provider when there is none, or when the mode changes. The windows and
     /// the ring are those of Apple's (`RTCSession.ensureFrameKeyProviderIfNeeded`).
-    mutating func ensureProvider(sharedKeyMode: Bool, ratchetSalt: Data) -> RTCFrameCryptorKeyProvider {
+    mutating func ensureProvider(sharedKeyMode: Bool, ratchetSalt: Data) -> EngineFrameCryptorKeyProvider {
         if let provider, provider.sharedKeyMode == sharedKeyMode { return provider }
         disposeAll()
         newestIndexes = [:]
-        let new = RTCFrameCryptorKeyProvider(ratchetSalt: ratchetSalt, ratchetWindowSize: 8, sharedKeyMode: sharedKeyMode,
+        let new = EngineFrameCryptorKeyProvider(ratchetSalt: ratchetSalt, ratchetWindowSize: 8, sharedKeyMode: sharedKeyMode,
                                              failureTolerance: 32, keyRingSize: 16)
         provider = new
         return new
@@ -124,14 +124,14 @@ struct AndroidFrameCryptors {
 
     /// Binds the microphone and the camera. A cryptor that is bound stays: a new one would
     /// let frames out between the two.
-    mutating func attachSenders(_ all: [RTCRtpSender], participantId: String) {
+    mutating func attachSenders(_ all: [EngineMediaSender], participantId: String) {
         bind(.videoSender, to: all.first(where: \.sendsCamera), participantId)
-        bind(.audioSender, to: all.first { $0.track is RTCAudioTrack }, participantId)
+        bind(.audioSender, to: all.first { $0.track is EngineAudioTrack }, participantId)
     }
 
     /// Binds the screen's sender, always anew: each share puts a new track on it.
-    mutating func attachScreenSender(_ all: [RTCRtpSender], participantId: String, trackId: String?) {
-        guard let sender = all.first(where: { trackId == nil ? $0.sendsScreen : $0.track is RTCVideoTrack && $0.track?.trackId == trackId }) else { return }
+    mutating func attachScreenSender(_ all: [EngineMediaSender], participantId: String, trackId: String?) {
+        guard let sender = all.first(where: { trackId == nil ? $0.sendsScreen : $0.track is EngineVideoTrack && $0.track?.trackId == trackId }) else { return }
         disposeScreenSender()
         bind(.screenSender, to: sender, participantId)
     }
@@ -140,9 +140,9 @@ struct AndroidFrameCryptors {
         senders.removeValue(forKey: .screenSender)?.dispose()
     }
 
-    private mutating func bind(_ kind: Kind, to sender: RTCRtpSender?, _ participantId: String) {
+    private mutating func bind(_ kind: Kind, to sender: EngineMediaSender?, _ participantId: String) {
         guard senders[kind] == nil, let sender, let provider,
-              let cryptor = RTCFrameCryptor(factory: factory, rtpSender: sender, participantId: participantId, algorithm: .aesGcm, keyProvider: provider)
+              let cryptor = EngineFrameCryptor(factory: factory, rtpSender: sender, participantId: participantId, algorithm: .aesGcm, keyProvider: provider)
         else { return }
         cryptor.keyIndex = newestIndexes[owner(of: participantId)] ?? 0
         senders[kind] = enable(cryptor, kind)
@@ -152,10 +152,10 @@ struct AndroidFrameCryptors {
 
     /// Binds what `participantId` sends: one `kind` ("audio", "video" or "screen"), or every
     /// kind when nil, and one track when its id is given.
-    mutating func attachReceivers(_ all: [RTCRtpReceiver], participantId: String, kind: String?, trackId: String?) {
+    mutating func attachReceivers(_ all: [EngineMediaReceiver], participantId: String, kind: String?, trackId: String?) {
         let kind = kind?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let wanted = all.filter { trackId == nil || $0.track?.trackId == trackId }
-        let video = wanted.filter { $0.track is RTCVideoTrack }
+        let video = wanted.filter { $0.track is EngineVideoTrack }
         if kind == nil || kind == "video" {
             bind(.videoReceiver, to: video.first { !$0.hasScreenName }, participantId)
         }
@@ -163,16 +163,16 @@ struct AndroidFrameCryptors {
             bind(.screenReceiver, to: video.first { kind != nil || $0.hasScreenName }, participantId)
         }
         if kind == nil || kind == "audio" {
-            bind(.audioReceiver, to: wanted.first { $0.track is RTCAudioTrack }, participantId)
+            bind(.audioReceiver, to: wanted.first { $0.track is EngineAudioTrack }, participantId)
         }
     }
 
-    private mutating func bind(_ kind: Kind, to receiver: RTCRtpReceiver?, _ participantId: String) {
+    private mutating func bind(_ kind: Kind, to receiver: EngineMediaReceiver?, _ participantId: String) {
         guard let receiver, let track = receiver.track, let provider else { return }
         let id = ReceiverID(kind: kind, participantId: participantId)
         if receivers[id]?.receiver !== receiver {
             receivers.removeValue(forKey: id)?.dispose()
-            if let cryptor = RTCFrameCryptor(factory: factory, rtpReceiver: receiver, participantId: participantId, algorithm: .aesGcm, keyProvider: provider) {
+            if let cryptor = EngineFrameCryptor(factory: factory, rtpReceiver: receiver, participantId: participantId, algorithm: .aesGcm, keyProvider: provider) {
                 receivers[id] = enable(cryptor, kind)
                 receivers[id]?.receiver = receiver
             }
@@ -192,7 +192,7 @@ struct AndroidFrameCryptors {
 
     /// Sound is noise until its cryptor is bound, which can be well after it arrives: it
     /// stays silent until then. Without keys it is not encrypted, and plays at once.
-    func holdUntilAttached(_ receiver: RTCRtpReceiver) {
+    func holdUntilAttached(_ receiver: EngineMediaReceiver) {
         guard provider != nil, let track = receiver.track, !receivers.values.contains(where: { $0.receiver === receiver }) else { return }
         track.isEnabled = false
     }
@@ -204,7 +204,7 @@ struct AndroidFrameCryptors {
         receivers = [:]
     }
 
-    private func enable(_ cryptor: RTCFrameCryptor, _ kind: Kind) -> Binding {
+    private func enable(_ cryptor: EngineFrameCryptor, _ kind: Kind) -> Binding {
         let observer = Observer(kind, handlers)
         cryptor.delegate = observer
         cryptor.enabled = true
@@ -212,13 +212,13 @@ struct AndroidFrameCryptors {
     }
 }
 
-extension RTCRtpSender {
+extension EngineMediaSender {
     /// The screen's track goes by "screen_…".
-    var sendsScreen: Bool { (track as? RTCVideoTrack)?.trackId.hasPrefix("screen_") == true }
-    var sendsCamera: Bool { track is RTCVideoTrack && !sendsScreen }
+    var sendsScreen: Bool { (track as? EngineVideoTrack)?.trackId.hasPrefix("screen_") == true }
+    var sendsCamera: Bool { track is EngineVideoTrack && !sendsScreen }
 }
 
-extension RTCRtpReceiver {
+extension EngineMediaReceiver {
     fileprivate var hasScreenName: Bool { track?.trackId.hasPrefix("screen_") == true }
 }
 #endif

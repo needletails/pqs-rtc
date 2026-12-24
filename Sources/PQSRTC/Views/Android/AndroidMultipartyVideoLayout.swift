@@ -29,7 +29,7 @@ public struct ParticipantRendererAttachSnapshot: Sendable {
 
     #if os(Android)
     /// Builds a snapshot from a remote tile's atomic native probe.
-    static func from(view: AndroidSampleCaptureView, track: RTCVideoTrack) -> ParticipantRendererAttachSnapshot {
+    static func from(view: AndroidSampleCaptureView, track: EngineVideoTrack) -> ParticipantRendererAttachSnapshot {
         ParticipantRendererAttachSnapshot(nativeProbeFlags: view.participantRendererAttachProbeFlags(with: track))
     }
 

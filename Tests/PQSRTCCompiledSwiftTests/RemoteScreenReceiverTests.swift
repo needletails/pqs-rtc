@@ -10,20 +10,20 @@ import Testing
 @Suite(.serialized)
 struct RemoteScreenReceiverTests {
     private let id = "#7a1c2e94-0b7f-4f0e-8a55-2f6f0c1d9b10"
-    private let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
 
-    private func peer() throws -> RTCPeerConnection {
-        try #require(RTCSession.factory.peerConnection(with: RTCConfiguration(), constraints: constraints, delegate: nil))
+    private func peer() throws -> EnginePeerConnection {
+        try #require(RTCSession.factory.peerConnection(with: EnginePeerConnectionConfiguration(), constraints: constraints, delegate: nil))
     }
 
-    private func direction(_ direction: RTCRtpTransceiverDirection, stream: String? = nil) -> RTCRtpTransceiverInit {
-        let start = RTCRtpTransceiverInit()
+    private func direction(_ direction: EngineMediaDirection, stream: String? = nil) -> EngineMediaTransceiverOptions {
+        let start = EngineMediaTransceiverOptions()
         start.direction = direction
         start.streamIds = stream.map { [$0] } ?? []
         return start
     }
 
-    private func negotiate(_ offerer: RTCPeerConnection, _ answerer: RTCPeerConnection) async throws {
+    private func negotiate(_ offerer: EnginePeerConnection, _ answerer: EnginePeerConnection) async throws {
         let offer = try await offerer.offer(for: constraints)
         try await offerer.setLocalDescription(offer)
         try await answerer.setRemoteDescription(offer)
@@ -63,11 +63,11 @@ struct RemoteScreenReceiverTests {
         try await server.setLocalDescription(offer)
         try await alice.setRemoteDescription(offer)
 
-        func track(_ mid: String) throws -> RTCVideoTrack {
-            try #require(alice.transceivers.first { $0.mid == mid }?.receiver.track as? RTCVideoTrack)
+        func track(_ mid: String) throws -> EngineVideoTrack {
+            try #require(alice.transceivers.first { $0.mid == mid }?.receiver.track as? EngineVideoTrack)
         }
         let keys = try await KeyManager().generateSenderIdentity(connectionId: id, secretName: "alice")
-        let wrapper = RTCPeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[RemoteScreen]"),
+        let wrapper = EnginePeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[RemoteScreen]"),
                                                        continuation: AsyncStream<PeerConnectionNotifications?>.makeStream().continuation)
         var connection = RTCConnection(id: id, peerConnection: alice, delegateWrapper: wrapper, sender: "alice", recipient: id,
                                        localKeys: keys.localKeys, symmetricKey: keys.symmetricKey, sessionIdentity: keys.sessionIdentity, call: call)

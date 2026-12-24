@@ -1,5 +1,5 @@
 //
-//  RTCAdaptiveVideoTargets.swift
+//  EngineAdaptiveVideoTargets.swift
 //  pqs-rtc
 //
 //  Pure helpers for SFU adaptive video sender targets (Apple + Android).
@@ -17,7 +17,7 @@ struct AdaptiveVideoTargets: Sendable, Equatable {
     let maxFramerate: Int
 }
 
-enum RTCAdaptiveVideoTargets {
+enum EngineAdaptiveVideoTargets {
     /// What `cfg` allows at a bandwidth estimate, or before there is one. On a narrow path
     /// fewer pictures a second leave more bits for each.
     static func compute(
@@ -50,8 +50,8 @@ extension RTCSession {
             isGroupOrConference: !Self.isTrueOneToOneSfuRoom(call: connection.call),
             essentialInFlightCount: essentialOutboundInFlightCount(for: connection.id)
         )
-        return yields ? RTCAdaptiveVideoTargets.whileSignalling
-            : RTCAdaptiveVideoTargets.compute(cfg: cfg, availableOutgoingBps: availableOutgoingBps)
+        return yields ? EngineAdaptiveVideoTargets.whileSignalling
+            : EngineAdaptiveVideoTargets.compute(cfg: cfg, availableOutgoingBps: availableOutgoingBps)
     }
 
     /// Sets the limits of `connection`'s camera; a shared screen keeps its own.

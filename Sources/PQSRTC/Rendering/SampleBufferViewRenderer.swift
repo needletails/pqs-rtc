@@ -77,12 +77,12 @@ public enum SampleBufferViewRendererError: Error, Sendable {
 // MARK: - Main Renderer Class
 /// Converts inbound WebRTC frames into either Metal textures or displayable sample buffers.
 ///
-/// Frames from ``RTCVideoRenderWrapper`` are **deep-copied to I420** on the WebRTC callback thread before
+/// Frames from ``EngineVideoRenderWrapper`` are **deep-copied to I420** on the WebRTC callback thread before
 /// this actor sees them, so plane pointers remain valid for async Metal / sample-buffer work (see
-/// `RTCVideoRenderWrapper.makeRenderSafeFrameCopy`). Verbose I420 / first-frame traces use `.trace` and
+/// `EngineVideoRenderWrapper.makeRenderSafeFrameCopy`). Verbose I420 / first-frame traces use `.trace` and
 /// `PQSRTCDiagnostics.remoteVideoTraceLoggingEnabled` (`PQSRTC_REMOTE_VIDEO_TRACE_LOGGING=1` in Release).
 ///
-/// The renderer consumes `RTCVideoFrame` instances via `RTCVideoRenderWrapper` and:
+/// The renderer consumes `EngineVideoFrame` instances via `EngineVideoRenderWrapper` and:
 /// - When Metal rendering is enabled, produces a texture and passes it to `BufferToMetalDelegate`.
 /// - When Metal rendering is paused, converts frames into `CMSampleBuffer` and enqueues them
 ///   to an `AVSampleBufferDisplayLayer`.
@@ -95,7 +95,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     private var streamTask: Task<Void, Error>?
     private let metalProcessor = MetalProcessor()
     nonisolated private let logger: NeedleTailLogger
-    nonisolated let rtcVideoRenderWrapper: RTCVideoRenderWrapper
+    nonisolated let rtcVideoRenderWrapper: EngineVideoRenderWrapper
     private let layerBox: SampleBufferDisplayLayerBox
     private let ciContext: CIContext
     private let rendersScreenShare: Bool
@@ -175,7 +175,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     
     // MARK: - Thread-Safe Properties
     nonisolated(unsafe) private var pauseMetalRendering = false
-    nonisolated(unsafe) private var streamContinuation: AsyncStream<RTCVideoFrame?>.Continuation?
+    nonisolated(unsafe) private var streamContinuation: AsyncStream<EngineVideoFrame?>.Continuation?
     nonisolated(unsafe) private var isShutdown = false
     /// Set by the call UI after `renderRemoteVideo` — enables “should be receiving but isn’t” checks.
     nonisolated(unsafe) private var remoteVideoInboundExpected: Bool = false
@@ -200,7 +200,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         self.fillsWhenOrientationMatches = fillsWhenOrientationMatches
         self.bounds = bounds
         self.logger = logger
-        self.rtcVideoRenderWrapper = RTCVideoRenderWrapper(id: rendersScreenShare ? "ScreenShareRenderer" : "SampleBufferViewRenderer")
+        self.rtcVideoRenderWrapper = EngineVideoRenderWrapper(id: rendersScreenShare ? "ScreenShareRenderer" : "SampleBufferViewRenderer")
         logger.log(level: .info, message: "SampleBufferViewRenderer initialized with bounds: \(bounds) rendersScreenShare=\(rendersScreenShare) prefersAspectFit=\(prefersAspectFit)")
     }
 
@@ -223,7 +223,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         )
     }
 
-    private func webRTCRotationDegrees(_ rotation: RTCVideoRotation) -> Int {
+    private func webRTCRotationDegrees(_ rotation: EngineVideoRotation) -> Int {
         switch rotation {
         case ._90:
             return 90
@@ -394,7 +394,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         }
     }
     
-    /// Starts consuming frames from the `RTCVideoRenderWrapper` output.
+    /// Starts consuming frames from the `EngineVideoRenderWrapper` output.
     func startStream() {
         guard !isShutdown else {
             logger.log(level: .warning, message: "Cannot start stream - renderer is shutdown")
@@ -478,7 +478,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     /// Stops frame processing and releases stream resources.
     ///
     /// This cancels any active stream task, finishes the underlying `AsyncStream`, and clears
-    /// the `RTCVideoRenderWrapper` output callback.
+    /// the `EngineVideoRenderWrapper` output callback.
     func shutdown() {
         guard !isShutdown else {
             logger.log(level: .debug, message: "Shutdown already completed; skipping")
@@ -533,7 +533,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     private func handleStream() async throws {
         logger.log(level: .debug, message: "Starting sample buffer stream")
         
-        let stream = AsyncStream<RTCVideoFrame?>(bufferingPolicy: .bufferingNewest(1)) { [weak self] continuation in
+        let stream = AsyncStream<EngineVideoFrame?>(bufferingPolicy: .bufferingNewest(1)) { [weak self] continuation in
             guard let self = self else {
                 continuation.finish()
                 return
@@ -720,22 +720,22 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     }
 #endif
     
-    private func handleFrame(_ frame: RTCVideoFrame?, ciContext: CIContext) async throws {
+    private func handleFrame(_ frame: EngineVideoFrame?, ciContext: CIContext) async throws {
         guard let frame = frame else {
             logger.log(level: .debug, message: "Received nil frame, skipping")
             return
         }
         
-        // Get frame buffer - it's not optional in RTCVideoFrame
+        // Get frame buffer - it's not optional in EngineVideoFrame
         let buffer = frame.buffer
         
-        // Handle RTCCVPixelBuffer frames
-        if let cvBuffer = buffer as? RTCCVPixelBuffer {
+        // Handle EnginePixelBuffer frames
+        if let cvBuffer = buffer as? EnginePixelBuffer {
             if PQSRTCDiagnostics.remoteVideoTraceLoggingEnabled {
                 logger.log(level: .trace, message: "CVBuffer TO PROCESS \(cvBuffer)")
             }
             try await handleCVPixelBufferFrame(cvBuffer, frame: frame)
-        } else if let i420Buffer = buffer as? RTCI420Buffer {
+        } else if let i420Buffer = buffer as? EngineI420Buffer {
             logI420WireDetailsIfNeeded(i420Buffer, frame: frame, context: "handleFrame dispatch")
             try await handleI420BufferFrame(i420Buffer, frame: frame)
         } else {
@@ -743,7 +743,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         }
     }
     
-    private func handleCVPixelBufferFrame(_ buffer: RTCCVPixelBuffer, frame: RTCVideoFrame) async throws {
+    private func handleCVPixelBufferFrame(_ buffer: EnginePixelBuffer, frame: EngineVideoFrame) async throws {
         let pixelBuffer = buffer.pixelBuffer
         
         // Validate pixel buffer dimensions
@@ -783,7 +783,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
 
     private func uprightScreenSharePixelBufferIfNeeded(
         from pixelBuffer: CVPixelBuffer,
-        rotation: RTCVideoRotation
+        rotation: EngineVideoRotation
     ) throws -> CVPixelBuffer {
         guard rotation != ._0 else { return pixelBuffer }
         guard let rotated = ReplayKitScreenShareJPEGOrientation.uprightPixelBuffer(
@@ -800,7 +800,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         return rotated
     }
     
-    private func handleI420BufferFrame(_ buffer: RTCI420Buffer, frame: RTCVideoFrame) async throws {
+    private func handleI420BufferFrame(_ buffer: EngineI420Buffer, frame: EngineVideoFrame) async throws {
         if PQSRTCDiagnostics.remoteVideoTraceLoggingEnabled, didLogFirstIncomingI420Format == false {
             didLogFirstIncomingI420Format = true
             logger.log(level: .trace, message: "First remote I420 frame received (detailed wire log emitted separately)")
@@ -829,7 +829,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     }
 
     // MARK: - Pixel buffer conversion (I420 -> NV12)
-    private func makeNV12PixelBuffer(fromI420 buffer: any RTCI420BufferProtocol) throws -> CVPixelBuffer {
+    private func makeNV12PixelBuffer(fromI420 buffer: any EngineI420BufferProtocol) throws -> CVPixelBuffer {
         let width = Int(buffer.width)
         let height = Int(buffer.height)
         
@@ -982,12 +982,12 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         return .init(width: 640, height: 480)
     }
 
-    private func processFrameForSampleBuffer(buffer: RTCCVPixelBuffer, frame: RTCVideoFrame) async throws {
+    private func processFrameForSampleBuffer(buffer: EnginePixelBuffer, frame: EngineVideoFrame) async throws {
         let time = normalizedPresentationTime(for: frame)
         try await processPixelBufferForSampleBuffer(pixelBuffer: buffer.pixelBuffer, time: time)
     }
     
-    private func makeSampleDisplayPixelBuffer(from buffer: RTCVideoFrameBuffer, fallback: CVPixelBuffer) throws -> CVPixelBuffer {
+    private func makeSampleDisplayPixelBuffer(from buffer: EngineVideoFrameBuffer, fallback: CVPixelBuffer) throws -> CVPixelBuffer {
         let format = CVPixelBufferGetPixelFormatType(fallback)
         if isNV12PixelFormat(format), CVPixelBufferGetWidth(fallback) > 0, CVPixelBufferGetHeight(fallback) > 0 {
             return fallback
@@ -1002,7 +1002,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     }
     
     /// Produces a small, monotonic presentation timestamp for AVSampleBufferDisplayLayer.
-    private func normalizedPresentationTime(for frame: RTCVideoFrame) -> CMTime {
+    private func normalizedPresentationTime(for frame: EngineVideoFrame) -> CMTime {
         let ts = frame.timeStampNs
         
         if baseTimestampNs == nil {
@@ -1161,7 +1161,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         logger.log(level: .info, message: "Recovered AVSampleBufferDisplayLayer to resume rendering (reason=\(reason))")
     }
     
-    private func processI420FrameForMetal(buffer: RTCI420Buffer) async throws {
+    private func processI420FrameForMetal(buffer: EngineI420Buffer) async throws {
         do {
             let renderBounds = await resolveRenderableBounds()
             let aspectRatio = await metalProcessor.getAspectRatio(
@@ -1232,7 +1232,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
         }
     }
 
-    private func logI420WireDetailsIfNeeded(_ buffer: RTCI420Buffer, frame: RTCVideoFrame, context: String) {
+    private func logI420WireDetailsIfNeeded(_ buffer: EngineI420Buffer, frame: EngineVideoFrame, context: String) {
         guard PQSRTCDiagnostics.remoteVideoTraceLoggingEnabled else { return }
         let signature = "\(buffer.width)x\(buffer.height)|\(buffer.strideY)|\(buffer.strideU)|\(buffer.strideV)|\(rotationLabel(frame.rotation))"
         let shouldLogBecauseChanged = lastI420WireSignature != signature
@@ -1255,8 +1255,8 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
     }
 
     private func describeI420Wire(
-        _ buffer: RTCI420Buffer,
-        frame: RTCVideoFrame,
+        _ buffer: EngineI420Buffer,
+        frame: EngineVideoFrame,
         context: String,
         includeRowDiagnostics: Bool
     ) -> String {
@@ -1308,7 +1308,7 @@ actor SampleBufferViewRenderer: RendererDelegate, PiPEventReceiverDelegate {
             "\(yRowSummary)\(uRowSummary)\(vRowSummary)"
     }
 
-    private func rotationLabel(_ rotation: RTCVideoRotation) -> String {
+    private func rotationLabel(_ rotation: EngineVideoRotation) -> String {
         switch rotation {
         case ._0: return "0"
         case ._90: return "90"

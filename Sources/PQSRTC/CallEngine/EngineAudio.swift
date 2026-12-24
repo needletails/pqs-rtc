@@ -1,5 +1,5 @@
 //
-//  RTCCallAudio.swift
+//  EngineAudio.swift
 //  pqs-rtc
 //
 //  Copyright (c) 2026 NeedleTails Organization.
@@ -22,8 +22,8 @@ import Synchronization
 /// The device's microphone and speaker for every call of this process. They run while a
 /// connected call uses them and, on iOS with `useManualAudio`, only while the host has
 /// them enabled (CallKit's activation).
-final class RTCCallAudio: Sendable {
-    static let shared = RTCCallAudio()
+final class EngineAudio: Sendable {
+    static let shared = EngineAudio()
 
     private struct State {
         var users: Set<ObjectIdentifier> = []
@@ -37,7 +37,7 @@ final class RTCCallAudio: Sendable {
     private let state = Mutex(State())
     /// Starting and stopping the audio unit blocks; here it happens in order, off the caller.
     private let queue = DispatchQueue(label: "pqs-rtc.call-audio")
-    private let logger = NeedleTailLogger("[RTCCallAudio]")
+    private let logger = NeedleTailLogger("[EngineAudio]")
 
     var isVoiceProcessingBypassed: Bool {
         get { audio.isVoiceProcessingBypassed }
@@ -75,7 +75,7 @@ final class RTCCallAudio: Sendable {
         queue.async { [self] in
             var wanted = state.withLock { !$0.users.isEmpty }
 #if os(iOS)
-            let session = RTCAudioSession.sharedInstance()
+            let session = EngineAudioSession.sharedInstance()
             if session.useManualAudio, !session.isAudioEnabled { wanted = false }
 #endif
             guard wanted != state.withLock({ $0.isRunning }) else { return }
@@ -133,7 +133,7 @@ final class RTCCallAudio: Sendable {
 #if os(iOS)
 /// The category, mode and options a call's audio runs with when the host does not manage
 /// the session itself.
-final class RTCAudioSessionConfiguration: @unchecked Sendable {
+final class EngineAudioSessionConfiguration: @unchecked Sendable {
     var category = AVAudioSession.Category.playAndRecord.rawValue
     var mode = AVAudioSession.Mode.voiceChat.rawValue
     var categoryOptions: AVAudioSession.CategoryOptions = [.allowBluetoothHFP]
@@ -143,13 +143,13 @@ final class RTCAudioSessionConfiguration: @unchecked Sendable {
                                         options: AVAudioSession.CategoryOptions.allowBluetoothHFP))
 
     /// A copy of the configuration calls use; `setWebRTC` puts a changed one into use.
-    static func webRTC() -> RTCAudioSessionConfiguration {
-        let copy = RTCAudioSessionConfiguration()
+    static func webRTC() -> EngineAudioSessionConfiguration {
+        let copy = EngineAudioSessionConfiguration()
         (copy.category, copy.mode, copy.categoryOptions) = current.withLock { $0 }
         return copy
     }
 
-    static func setWebRTC(_ configuration: RTCAudioSessionConfiguration) {
+    static func setWebRTC(_ configuration: EngineAudioSessionConfiguration) {
         let values = (configuration.category, configuration.mode, configuration.categoryOptions)
         current.withLock { $0 = values }
     }
@@ -157,9 +157,9 @@ final class RTCAudioSessionConfiguration: @unchecked Sendable {
 
 /// The shared `AVAudioSession` with the call's own switches: who activates it
 /// (`useManualAudio`) and whether the microphone and speaker may run (`isAudioEnabled`).
-final class RTCAudioSession: NSObject, @unchecked Sendable {
-    private static let shared = RTCAudioSession()
-    static func sharedInstance() -> RTCAudioSession { shared }
+final class EngineAudioSession: NSObject, @unchecked Sendable {
+    private static let shared = EngineAudioSession()
+    static func sharedInstance() -> EngineAudioSession { shared }
 
     private let session = AVAudioSession.sharedInstance()
     private let configurationLock = NSRecursiveLock()
@@ -175,7 +175,7 @@ final class RTCAudioSession: NSObject, @unchecked Sendable {
         get { switches.withLock { $0.manual } }
         set {
             switches.withLock { $0.manual = newValue }
-            RTCCallAudio.shared.update()
+            EngineAudio.shared.update()
         }
     }
 
@@ -183,7 +183,7 @@ final class RTCAudioSession: NSObject, @unchecked Sendable {
         get { switches.withLock { $0.enabled } }
         set {
             switches.withLock { $0.enabled = newValue }
-            RTCCallAudio.shared.update()
+            EngineAudio.shared.update()
         }
     }
 
@@ -217,7 +217,7 @@ final class RTCAudioSession: NSObject, @unchecked Sendable {
     }
 
     func activateForCall() throws {
-        let configuration = RTCAudioSessionConfiguration.webRTC()
+        let configuration = EngineAudioSessionConfiguration.webRTC()
         lockForConfiguration()
         defer { unlockForConfiguration() }
         try setCategory(.init(rawValue: configuration.category), mode: .init(rawValue: configuration.mode), options: configuration.categoryOptions)

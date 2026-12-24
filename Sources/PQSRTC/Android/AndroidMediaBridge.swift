@@ -38,14 +38,14 @@ enum AndroidMediaBridge {
     // MARK: Pictures
 
     private struct Source {
-        weak var source: RTCVideoSource?
+        weak var source: EngineVideoSource?
     }
 
     private static let sources = Mutex((next: Int64(0), byId: [Int64: Source]()))
 
     /// The number Kotlin's camera or screen capture gives its pictures under. It counts for
     /// as long as the source lives.
-    static func register(_ source: RTCVideoSource) -> Int64 {
+    static func register(_ source: EngineVideoSource) -> Int64 {
         sources.withLock {
             $0.next += 1
             $0.byId = $0.byId.filter { $0.value.source != nil }
@@ -54,7 +54,7 @@ enum AndroidMediaBridge {
         }
     }
 
-    fileprivate static func source(_ id: Int64) -> RTCVideoSource? {
+    fileprivate static func source(_ id: Int64) -> EngineVideoSource? {
         sources.withLock { $0.byId[id]?.source }
     }
 
@@ -113,14 +113,14 @@ enum AndroidMediaBridge {
 }
 
 extension AndroidCallMedia: AndroidCapture {
-    func startCamera(useFrontCamera: Bool, into source: RTCVideoSource) {
+    func startCamera(useFrontCamera: Bool, into source: EngineVideoSource) {
         let generation = currentCameraGeneration(), id = AndroidMediaBridge.register(source)
         DispatchQueue.global(qos: .userInitiated).async {
             _ = self.startCamera(useFrontCamera: useFrontCamera, source: id, generation: generation)
         }
     }
 
-    func startScreen(width: Int, height: Int, fps: Int, into source: RTCVideoSource) {
+    func startScreen(width: Int, height: Int, fps: Int, into source: EngineVideoSource) {
         let generation = currentScreenGeneration(), id = AndroidMediaBridge.register(source)
         DispatchQueue.global(qos: .userInitiated).async {
             _ = self.startScreen(width: width, height: height, fps: fps, source: id, generation: generation)
@@ -128,46 +128,46 @@ extension AndroidCallMedia: AndroidCapture {
     }
 }
 
-extension RTCVideoTrack {
+extension EngineVideoTrack {
     var isLiveVideoTrack: Bool { readyState == .live }
     var trackIdIfAvailable: String? { isLiveVideoTrack ? trackId : nil }
 }
 
-extension RTCAudioTrack {
+extension EngineAudioTrack {
     var trackIdIfAvailable: String? { readyState == .live ? trackId : nil }
 }
 
 // The views take the Kotlin side of a track.
 
 extension AndroidPreviewCaptureView {
-    func attach(_ track: RTCVideoTrack) { attach(track.surface.track) }
-    func detach(_ track: RTCVideoTrack) { detach(track.surface.track) }
+    func attach(_ track: EngineVideoTrack) { attach(track.surface.track) }
+    func detach(_ track: EngineVideoTrack) { detach(track.surface.track) }
 }
 
 extension AndroidSampleCaptureView {
     @discardableResult
-    func attach(_ track: RTCVideoTrack) -> Bool { attach(track.surface.track) }
-    func detach(_ track: RTCVideoTrack) { detach(track.surface.track) }
-    func applyPendingLiveWrapperRebindIfEligible(track: RTCVideoTrack, forceApply: Bool = false) -> Bool {
+    func attach(_ track: EngineVideoTrack) -> Bool { attach(track.surface.track) }
+    func detach(_ track: EngineVideoTrack) { detach(track.surface.track) }
+    func applyPendingLiveWrapperRebindIfEligible(track: EngineVideoTrack, forceApply: Bool = false) -> Bool {
         applyPendingLiveWrapperRebindIfEligible(track: track.surface.track, forceApply: forceApply)
     }
-    func attachedTrackSharesRendererSink(with track: RTCVideoTrack) -> Bool {
+    func attachedTrackSharesRendererSink(with track: EngineVideoTrack) -> Bool {
         attachedTrackSharesRendererSink(with: track.surface.track)
     }
-    func participantRendererAttachProbeFlags(with track: RTCVideoTrack) -> Int {
+    func participantRendererAttachProbeFlags(with track: EngineVideoTrack) -> Int {
         participantRendererAttachProbeFlags(with: track.surface.track)
     }
 }
 
 /// A track as the Kotlin views hold it.
-final class AndroidVideoSurface: RTCVideoRenderer, Sendable {
+final class AndroidVideoSurface: EngineVideoRenderer, Sendable {
     let track: AndroidVideoTrack
 
     init(trackId: String) { track = AndroidVideoTrack(trackId: trackId) }
 
     func setSize(_ size: CGSize) {}
 
-    func renderFrame(_ frame: RTCVideoFrame?) {
+    func renderFrame(_ frame: EngineVideoFrame?) {
         guard let frame else { return }
         AndroidMediaBridge.show(frame.picture, on: track)
     }
@@ -190,7 +190,7 @@ func AndroidMediaBridge_capturedPicture(_ env: JNIEnvPointer, _ type: JavaObject
     bytes.writeRepeatingByte(0, count: stride / 2)
     guard let y = bytes.getSlice(at: 0, length: lumaBytes), let u = bytes.getSlice(at: lumaBytes, length: chromaBytes),
           let v = bytes.getSlice(at: lumaBytes + stride / 2, length: chromaBytes) else { return }
-    source.deliver(RTCVideoFrame(VideoFrame(width: width, height: height, format: .i420, planes: [
+    source.deliver(EngineVideoFrame(VideoFrame(width: width, height: height, format: .i420, planes: [
         .init(bytes: y, stride: stride), .init(bytes: u, stride: stride), .init(bytes: v, stride: stride),
     ], timestamp: .nanoseconds(timestampNs))))
 }
@@ -201,6 +201,6 @@ func AndroidMediaBridge_capturedSound(_ env: JNIEnvPointer, _ type: JavaObjectPo
                                       _ count: Int32, _ sampleRate: Int32, _ timestampNs: Int64) {
     guard let memory = AndroidMediaBridge.address(of: buffer) else { return }
     let samples = UnsafeBufferPointer(start: memory.assumingMemoryBound(to: Int16.self), count: Int(count))
-    RTCCallAudio.shared.heard(AudioFrame(sampleRate: Int(sampleRate), channels: 1, samples: Array(samples), timestamp: .nanoseconds(timestampNs)))
+    EngineAudio.shared.heard(AudioFrame(sampleRate: Int(sampleRate), channels: 1, samples: Array(samples), timestamp: .nanoseconds(timestampNs)))
 }
 #endif

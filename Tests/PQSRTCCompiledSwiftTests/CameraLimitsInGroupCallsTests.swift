@@ -12,7 +12,7 @@ struct CameraLimitsInGroupCallsTests {
     private let id = "5b0e3a52-6c1d-4a58-9a3e-0d6a5f0c7e11"
 
     /// A group call with a camera sender on its connection.
-    private func makeGroupCall() async throws -> (session: RTCSession, camera: RTCRtpSender) {
+    private func makeGroupCall() async throws -> (session: RTCSession, camera: EngineMediaSender) {
         func participant(_ name: String) throws -> Call.Participant {
             try Call.Participant(secretName: name, nickname: name, deviceId: "\(name)-device")
         }
@@ -21,12 +21,12 @@ struct CameraLimitsInGroupCallsTests {
         let session = await RTCSession(iceServers: [], username: "u", password: "p", delegate: nil)
         try await session.groupCallNegotiation(call: call, sfuRecipientId: "#\(id)")
 
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        let peerConnection = try #require(RTCSession.factory.peerConnection(with: RTCConfiguration(), constraints: constraints, delegate: nil))
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let peerConnection = try #require(RTCSession.factory.peerConnection(with: EnginePeerConnectionConfiguration(), constraints: constraints, delegate: nil))
         let track = RTCSession.factory.videoTrack(with: RTCSession.factory.videoSource(), trackId: "video_alice_\(id)")
         let camera = try #require(peerConnection.add(track, streamIds: ["streamId_alice"]))
         let keys = try await KeyManager().generateSenderIdentity(connectionId: id, secretName: "alice")
-        let wrapper = RTCPeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[CameraLimits]"),
+        let wrapper = EnginePeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[CameraLimits]"),
                                                        continuation: AsyncStream<PeerConnectionNotifications?>.makeStream().continuation)
         var connection = RTCConnection(id: id, peerConnection: peerConnection, delegateWrapper: wrapper, sender: "alice", recipient: "#\(id)",
                                        localKeys: keys.localKeys, symmetricKey: keys.symmetricKey, sessionIdentity: keys.sessionIdentity, call: call)

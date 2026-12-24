@@ -27,7 +27,7 @@ struct SwiftRTCPeerConnectionTests {
     /// On a narrow path a camera is sent smaller and sharp; a screen at full size, to be read.
     @Test("a camera takes the size its bitrate carries, a screen keeps its own", arguments: [false, true])
     func pictureSize(isScreen: Bool) async throws {
-        let call = try await LoopbackCall(requiresFrameEncryption: false, only: "vp8", source: RTCVideoSource(isScreen: isScreen), width: 1_280, height: 720)
+        let call = try await LoopbackCall(requiresFrameEncryption: false, only: "vp8", source: EngineVideoSource(isScreen: isScreen), width: 1_280, height: 720)
         defer { call.close() }
         let sender = try #require(call.caller.senders.first)
         let limits = sender.parameters
@@ -43,7 +43,7 @@ struct SwiftRTCPeerConnectionTests {
     @Test("a picture with an odd side arrives, without its last row or column", arguments: ["h264", "vp8"],
           [CGSize(width: 1_728, height: 1_117), CGSize(width: 739, height: 1_600)])
     func oddPictureSize(codec: String, size: CGSize) async throws {
-        let call = try await LoopbackCall(requiresFrameEncryption: false, only: codec, source: RTCVideoSource(isScreen: true),
+        let call = try await LoopbackCall(requiresFrameEncryption: false, only: codec, source: EngineVideoSource(isScreen: true),
                                           width: Int(size.width), height: Int(size.height))
         defer { call.close() }
         #expect(try await call.connects())
@@ -112,8 +112,8 @@ struct SwiftRTCPeerConnectionTests {
         withExtendedLifetime((sealing, opening)) {}
     }
 
-    private func keys() -> RTCFrameCryptorKeyProvider {
-        RTCFrameCryptorKeyProvider(ratchetSalt: Data("salt".utf8), ratchetWindowSize: 8, sharedKeyMode: false, failureTolerance: 32, keyRingSize: 16)
+    private func keys() -> EngineFrameCryptorKeyProvider {
+        EngineFrameCryptorKeyProvider(ratchetSalt: Data("salt".utf8), ratchetWindowSize: 8, sharedKeyMode: false, failureTolerance: 32, keyRingSize: 16)
     }
 
     @Test("pictures sent in the clear are not shown by a side that requires frame encryption")
@@ -166,8 +166,8 @@ struct SwiftRTCPeerConnectionTests {
         #expect(room.log == ["+audio_alice", "+video_alice", "-audio_alice", "-video_alice", "+audio_alice", "+video_alice"])
         #expect(room.heldTracks == ["audio_alice", "video_alice"])
         // Nothing of the first offer is left in what the viewer offers.
-        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        #expect(RTCSdpSection.sections(of: try await room.viewer.offer(for: none).sdp).count == 3)
+        let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        #expect(EngineSdpSection.sections(of: try await room.viewer.offer(for: none).sdp).count == 3)
         await room.close()
     }
 
@@ -235,15 +235,15 @@ struct SwiftRTCPeerConnectionTests {
     @Test("a camera of a phone on 1.x opens, and that phone is answered in its own format", .timeLimit(.minutes(1)))
     func olderPhone() async throws {
         let call = try await FilmingClient(codecs: [.vp8], requiresFrameEncryption: true)
-        let keys = RTCFrameCryptorKeyProvider(
+        let keys = EngineFrameCryptorKeyProvider(
             ratchetSalt: Data("PQSRTCFrameEncryptionSalt".utf8), ratchetWindowSize: 8, sharedKeyMode: false, failureTolerance: 32, keyRingSize: 16)
         keys.setKey(Data((0..<32).map { UInt8($0 * 7 + 1) }), with: 0, forParticipant: "bob")
         keys.setKey(Data(repeating: 1, count: 32), with: 0, forParticipant: "alice")
         let states = States()
         let sender = try #require(call.client.senders.first), receiver = try #require(call.client.receivers.first)
-        let sealing = try #require(RTCFrameCryptor(factory: RTCPeerConnectionFactory(), rtpSender: sender,
+        let sealing = try #require(EngineFrameCryptor(factory: EnginePeerConnectionFactory(), rtpSender: sender,
                                                    participantId: "alice", algorithm: .aesGcm, keyProvider: keys))
-        let opening = try #require(RTCFrameCryptor(factory: RTCPeerConnectionFactory(), rtpReceiver: receiver,
+        let opening = try #require(EngineFrameCryptor(factory: EnginePeerConnectionFactory(), rtpReceiver: receiver,
                                                    participantId: "bob", algorithm: .aesGcm, keyProvider: keys))
         opening.delegate = states
         sealing.enabled = true
@@ -284,25 +284,25 @@ struct SwiftRTCPeerConnectionTests {
 
     @Test("video is offered as H.264 first, with the others left in for a peer without it", arguments: [false, true])
     func offeredCodecs(isGroup: Bool) async throws {
-        let caller = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+        let caller = EnginePeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: nil)
         defer { caller.close() }
         _ = caller.addTransceiver(of: .video)
-        var sdp = try await caller.offer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)).sdp
-        let offered = try #require(RTCSdpSection.sections(of: sdp).first?.codecs)
+        var sdp = try await caller.offer(for: EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)).sdp
+        let offered = try #require(EngineSdpSection.sections(of: sdp).first?.codecs)
         if isGroup {
             let session = await RTCSession(iceServers: [], username: "u", password: "p", delegate: nil)
             sdp = await ScreenShareGroupCallSDPPolicy.preprocessOutboundGroupCallOffer(session: session, rawOfferSdp: sdp, supportsVideo: true)
             await session.shutdown(with: nil)
         }
-        let codecs = try #require(RTCSdpSection.sections(of: sdp).first?.codecs)
+        let codecs = try #require(EngineSdpSection.sections(of: sdp).first?.codecs)
         #expect(codecs.first == "h264" && codecs == offered)
     }
 
     @Test("sound is offered, and answered, with its level beside it, for the SFU to see who speaks")
     func soundCarriesItsLevel() async throws {
-        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        let caller = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
-        let callee = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+        let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let caller = EnginePeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: nil)
+        let callee = EnginePeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: nil)
         defer { caller.close(); callee.close() }
         _ = caller.addTransceiver(of: .audio)
         let offer = try await caller.offer(for: none)
@@ -315,24 +315,24 @@ struct SwiftRTCPeerConnectionTests {
 
     @Test("an offer that replaces an unanswered one keeps its sections, and its directions count")
     func secondOfferBeforeTheAnswer() async throws {
-        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        let configuration = RTCConfiguration()
-        let caller = RTCPeerConnection(configuration: configuration, delegate: nil)
-        let callee = RTCPeerConnection(configuration: configuration, delegate: nil)
+        let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let configuration = EnginePeerConnectionConfiguration()
+        let caller = EnginePeerConnection(configuration: configuration, delegate: nil)
+        let callee = EnginePeerConnection(configuration: configuration, delegate: nil)
         defer { caller.close(); callee.close() }
-        let options = RTCRtpTransceiverInit()
+        let options = EngineMediaTransceiverOptions()
         options.direction = .inactive
         _ = caller.addTransceiver(of: .video)
         let screen = try #require(caller.addTransceiver(of: .video, init: options))
 
         let first = try await caller.offer(for: none)
         try await caller.setLocalDescription(first)
-        #expect(RTCSdpSection.sections(of: first.sdp).map(\.direction) == [.sendRecv, .inactive])
+        #expect(EngineSdpSection.sections(of: first.sdp).map(\.direction) == [.sendRecv, .inactive])
         screen.setDirection(.sendOnly)
         let second = try await caller.offer(for: none)
         try await caller.setLocalDescription(second)
-        #expect(RTCSdpSection.sections(of: second.sdp).map(\.mid) == ["0", "1"])
-        #expect(RTCSdpSection.sections(of: second.sdp).map(\.direction) == [.sendRecv, .sendOnly])
+        #expect(EngineSdpSection.sections(of: second.sdp).map(\.mid) == ["0", "1"])
+        #expect(EngineSdpSection.sections(of: second.sdp).map(\.direction) == [.sendRecv, .sendOnly])
 
         try await callee.setRemoteDescription(second)
         let answer = try await callee.answer(for: none)
@@ -364,7 +364,7 @@ struct SwiftRTCPeerConnectionTests {
         let call = try await LoopbackCall(requiresFrameEncryption: false)
         defer { call.close() }
         #expect(try await call.connects())
-        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         try await call.caller.setLocalDescription(try await call.caller.offer(for: none))
         call.callerAddresses.withLock { $0 = ["192.0.2.2"] }
         #expect(await !call.isAskedForAnOffer(within: 5))
@@ -389,14 +389,14 @@ struct SwiftRTCPeerConnectionTests {
         }
         defer { serving.cancel() }
 
-        let configuration = RTCConfiguration()
-        configuration.iceServers = [RTCIceServer(urlStrings: ["stun:\(device):\(server.localAddress.port!)"], username: "", credential: "")]
-        let caller = RTCPeerConnection(configuration: configuration, delegate: nil)
+        let configuration = EnginePeerConnectionConfiguration()
+        configuration.iceServers = [EngineIceServer(urlStrings: ["stun:\(device):\(server.localAddress.port!)"], username: "", credential: "")]
+        let caller = EnginePeerConnection(configuration: configuration, delegate: nil)
         defer { caller.close() }
-        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         _ = try #require(caller.addTransceiver(of: .audio))
         let first = try await caller.offer(for: none).sdp
-        try await caller.setLocalDescription(RTCSessionDescription(type: .offer, sdp: first))
+        try await caller.setLocalDescription(EngineSessionDescription(type: .offer, sdp: first))
         #expect(!first.contains("198.51.100.7"))
         let end = ContinuousClock.now + .seconds(5)
         while caller.iceGatheringState != .complete, .now < end { try await Task.sleep(for: .milliseconds(20)) }
@@ -408,9 +408,9 @@ struct SwiftRTCPeerConnectionTests {
         #expect(Set(candidates).count == candidates.count)
         #expect(Set(candidates).isSuperset(of: Self.lines("a=candidate:", of: first)))
         // SwiftRTC reads it as a description like any other.
-        let callee = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+        let callee = EnginePeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: nil)
         defer { callee.close() }
-        try await callee.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: second))
+        try await callee.setRemoteDescription(EngineSessionDescription(type: .offer, sdp: second))
         await server.close()
     }
 
@@ -421,9 +421,9 @@ struct SwiftRTCPeerConnectionTests {
         let channel = try await peer.createDataChannel(label: "notes")
         let candidates = Trickle()
         candidates.send = { try? await peer.addRemoteCandidate($0.sdp) }
-        let callee = RTCPeerConnection(configuration: RTCConfiguration(), delegate: candidates)
-        try await callee.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: try await peer.setLocalDescription().sdp))
-        let answer = try await callee.answer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+        let callee = EnginePeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: candidates)
+        try await callee.setRemoteDescription(EngineSessionDescription(type: .offer, sdp: try await peer.setLocalDescription().sdp))
+        let answer = try await callee.answer(for: EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
         try await callee.setLocalDescription(answer)
         try await peer.setRemoteDescription(.init(type: .answer, sdp: answer.sdp))
         candidates.start()
@@ -444,23 +444,23 @@ struct SwiftRTCPeerConnectionTests {
     func longNames() {
         let name = "video_" + String(repeating: "a", count: 90)
         let sdp = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=msid:x y\r\na=sendrecv\r\n"
-        let named = RTCPeerConnection.writing(["1": .init(direction: .sendOnly, trackId: name, streamIds: ["s1", "s2"])], into: sdp)
+        let named = EnginePeerConnection.writing(["1": .init(direction: .sendOnly, trackId: name, streamIds: ["s1", "s2"])], into: sdp)
         #expect(named == "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=sendonly\r\na=msid:s1 \(name)\r\na=msid:s2 \(name)\r\n")
-        let section = RTCSdpSection.sections(of: named).first
+        let section = EngineSdpSection.sections(of: named).first
         #expect(section?.trackId == name)
         #expect(section?.streamIds == ["s1", "s2"])
     }
 }
 
 /// Thirty pictures a second.
-private func filming(into source: RTCVideoSource, width: Int = 320, height: Int = 240) -> Task<Void, Never> {
+private func filming(into source: EngineVideoSource, width: Int = 320, height: Int = 240) -> Task<Void, Never> {
     Task {
-        let capturer = RTCVideoCapturer()
+        let capturer = EngineVideoCapturer()
         var pixels: CVPixelBuffer?
         CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &pixels)
         while !Task.isCancelled, let pixels {
-            source.capturer(capturer, didCapture: RTCVideoFrame(
-                buffer: RTCCVPixelBuffer(pixelBuffer: pixels), rotation: ._0, timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds)))
+            source.capturer(capturer, didCapture: EngineVideoFrame(
+                buffer: EnginePixelBuffer(pixelBuffer: pixels), rotation: ._0, timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds)))
             try? await Task.sleep(for: .milliseconds(33))
         }
     }
@@ -471,29 +471,29 @@ private final class FilmingClient {
     /// The SFU's side of the camera.
     let camera: Transceiver
     private let sfu: PeerConnection
-    let client: RTCPeerConnection
+    let client: EnginePeerConnection
     private let events = Trickle()
     private let film: Task<Void, Never>
-    private static let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private static let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
     private var last = Duration.zero
 
     init(codecs: [VideoCodecKind] = [.h264, .vp8], requiresFrameEncryption: Bool = false) async throws {
         var options = PeerConnection.Configuration()
         options.videoCodecs = codecs
         let sfu = try PeerConnection(configuration: options)
-        let configuration = RTCConfiguration()
+        let configuration = EnginePeerConnectionConfiguration()
         configuration.requiresFrameEncryption = requiresFrameEncryption
-        let client = RTCPeerConnection(configuration: configuration, delegate: events)
+        let client = EnginePeerConnection(configuration: configuration, delegate: events)
         (self.sfu, self.client) = (sfu, client)
-        let source = RTCVideoSource()
-        _ = try #require(client.add(RTCVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))
+        let source = EngineVideoSource()
+        _ = try #require(client.add(EngineVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))
         let offer = try await client.offer(for: Self.none)
         try await client.setLocalDescription(offer)
         try await sfu.setRemoteDescription(.init(type: .offer, sdp: offer.sdp))
         camera = try #require(await sfu.transceivers.first)
         await camera.setDirection(.sendrecv)
         let answer = try await sfu.setLocalDescription()
-        try await client.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer.sdp))
+        try await client.setRemoteDescription(EngineSessionDescription(type: .answer, sdp: answer.sdp))
         // The SFU's own candidates are in its answer.
         events.send = { try? await sfu.addRemoteCandidate($0.sdp) }
         events.start()
@@ -504,7 +504,7 @@ private final class FilmingClient {
     func change(to codec: VideoCodecKind) async throws {
         try await camera.setCodecPreferences([codec])
         let offer = try await sfu.setLocalDescription()
-        try await client.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: offer.sdp))
+        try await client.setRemoteDescription(EngineSessionDescription(type: .offer, sdp: offer.sdp))
         let answer = try await client.answer(for: Self.none)
         try await client.setLocalDescription(answer)
         try await sfu.setRemoteDescription(.init(type: .answer, sdp: answer.sdp))
@@ -520,7 +520,7 @@ private final class FilmingClient {
         }
         let session = await RTCSession(iceServers: [], username: "u", password: "p", delegate: nil)
         let keys = try await KeyManager().generateSenderIdentity(connectionId: id, secretName: "alice")
-        let wrapper = RTCPeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[FilmingClient]"),
+        let wrapper = EnginePeerConnectionDelegateWrapper(connectionId: id, logger: NeedleTailLogger("[FilmingClient]"),
                                                        continuation: AsyncStream<PeerConnectionNotifications?>.makeStream().continuation)
         await session.connectionManager.addConnection(RTCConnection(
             id: id, peerConnection: client, delegateWrapper: wrapper, sender: "alice", recipient: "bob",
@@ -578,8 +578,8 @@ private func keeping(_ codec: String, in sdp: String) -> String {
 
 /// A caller with one camera track and a callee that shows it.
 private final class LoopbackCall: @unchecked Sendable {
-    let caller: RTCPeerConnection
-    let callee: RTCPeerConnection
+    let caller: EnginePeerConnection
+    let callee: EnginePeerConnection
     private let callerEvents = Trickle(), calleeEvents = Trickle()
     /// What the caller takes for its device's addresses.
     let callerAddresses = AddressList()
@@ -587,11 +587,11 @@ private final class LoopbackCall: @unchecked Sendable {
     private let camera: Task<Void, Never>
 
     init(requiresFrameEncryption: Bool, calleeRequiresFrameEncryption: Bool? = nil, only codec: String? = nil,
-         source: RTCVideoSource = RTCVideoSource(), width: Int = 320, height: Int = 240, editOffer: (String) -> String = { $0 }) async throws {
-        func connection(_ encrypted: Bool, _ delegate: Trickle, _ addresses: AddressList) -> RTCPeerConnection {
-            let configuration = RTCConfiguration()
+         source: EngineVideoSource = EngineVideoSource(), width: Int = 320, height: Int = 240, editOffer: (String) -> String = { $0 }) async throws {
+        func connection(_ encrypted: Bool, _ delegate: Trickle, _ addresses: AddressList) -> EnginePeerConnection {
+            let configuration = EnginePeerConnectionConfiguration()
             configuration.requiresFrameEncryption = encrypted
-            return RTCPeerConnection(configuration: configuration, delegate: delegate, addresses: { addresses.withLock { $0 } })
+            return EnginePeerConnection(configuration: configuration, delegate: delegate, addresses: { addresses.withLock { $0 } })
         }
         caller = connection(requiresFrameEncryption, callerEvents, callerAddresses)
         callee = connection(calleeRequiresFrameEncryption ?? requiresFrameEncryption, calleeEvents, AddressList())
@@ -600,17 +600,17 @@ private final class LoopbackCall: @unchecked Sendable {
 
         camera = filming(into: source, width: width, height: height)
 
-        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        _ = try #require(caller.add(RTCVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))
+        let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        _ = try #require(caller.add(EngineVideoTrack(trackId: "video_alice", source: source), streamIds: ["streamId_alice"]))
         let raw = try await caller.offer(for: none)
         #expect(caller.signalingState == .stable)
-        let offer = RTCSessionDescription(type: .offer, sdp: editOffer(raw.sdp))
+        let offer = EngineSessionDescription(type: .offer, sdp: editOffer(raw.sdp))
         try await caller.setLocalDescription(offer)
         #expect(caller.signalingState == .haveLocalOffer)
-        try await callee.setRemoteDescription(codec.map { RTCSessionDescription(type: .offer, sdp: keeping($0, in: offer.sdp)) } ?? offer)
-        (callee.receivers.first?.track as? RTCVideoTrack)?.add(screen)
+        try await callee.setRemoteDescription(codec.map { EngineSessionDescription(type: .offer, sdp: keeping($0, in: offer.sdp)) } ?? offer)
+        (callee.receivers.first?.track as? EngineVideoTrack)?.add(screen)
         let answer = try await callee.answer(for: none)
-        if let codec { #expect(RTCSdpSection.sections(of: answer.sdp).first?.codecs == [codec]) }
+        if let codec { #expect(EngineSdpSection.sections(of: answer.sdp).first?.codecs == [codec]) }
         #expect(callee.signalingState == .haveRemoteOffer)
         try await callee.setLocalDescription(answer)
         try await caller.setRemoteDescription(answer)
@@ -635,7 +635,7 @@ private final class LoopbackCall: @unchecked Sendable {
 
     /// The caller's next offer, or its open one, answered by the callee.
     func renegotiates() async throws -> String {
-        let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let offer = try await caller.offer(for: none)
         try await caller.setLocalDescription(offer)
         try await callee.setRemoteDescription(offer)
@@ -651,17 +651,17 @@ private final class LoopbackCall: @unchecked Sendable {
         return (try? await poll(seconds) { self.screen.count > before }) == true
     }
 
-    func sealing(as participant: String, _ keys: RTCFrameCryptorKeyProvider) throws -> RTCFrameCryptor {
+    func sealing(as participant: String, _ keys: EngineFrameCryptorKeyProvider) throws -> EngineFrameCryptor {
         let sender = try #require(caller.senders.first)
-        let cryptor = try #require(RTCFrameCryptor(factory: RTCPeerConnectionFactory(), rtpSender: sender,
+        let cryptor = try #require(EngineFrameCryptor(factory: EnginePeerConnectionFactory(), rtpSender: sender,
                                                    participantId: participant, algorithm: .aesGcm, keyProvider: keys))
         cryptor.enabled = true
         return cryptor
     }
 
-    func opening(from participant: String, _ keys: RTCFrameCryptorKeyProvider, _ states: States) throws -> RTCFrameCryptor {
+    func opening(from participant: String, _ keys: EngineFrameCryptorKeyProvider, _ states: States) throws -> EngineFrameCryptor {
         let receiver = try #require(callee.receivers.first)
-        let cryptor = try #require(RTCFrameCryptor(factory: RTCPeerConnectionFactory(), rtpReceiver: receiver,
+        let cryptor = try #require(EngineFrameCryptor(factory: EnginePeerConnectionFactory(), rtpReceiver: receiver,
                                                    participantId: participant, algorithm: .aesGcm, keyProvider: keys))
         cryptor.delegate = states
         cryptor.enabled = true
@@ -687,7 +687,7 @@ private final class LoopbackCall: @unchecked Sendable {
 /// A viewer in a group call, and SwiftRTC as the SFU that offers it the tracks of others.
 private final class RelayingSFU: Sendable {
     let sfu: PeerConnection
-    let viewer: RTCPeerConnection
+    let viewer: EnginePeerConnection
     private let tracks = Tracks()
     var log: [String] { tracks.log }
     /// The participants' tracks the viewer holds, live or not.
@@ -697,7 +697,7 @@ private final class RelayingSFU: Sendable {
         var options = PeerConnection.Configuration()
         options.videoCodecs = [.vp8, .h264, .h265]
         sfu = try PeerConnection(configuration: options)
-        viewer = RTCPeerConnection(configuration: RTCConfiguration(), delegate: tracks)
+        viewer = EnginePeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: tracks)
         // The viewer's own sound, which stays.
         _ = try await sfu.addTransceiver(.audio, direction: .recvonly)
     }
@@ -715,9 +715,9 @@ private final class RelayingSFU: Sendable {
     /// The SFU's offer, taken and answered by the viewer. Returns the answer.
     func offer() async throws -> String {
         let offer = try await sfu.setLocalDescription()
-        #expect(RTCSdpSection.sections(of: offer.sdp).count == 3)
-        try await viewer.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: offer.sdp))
-        let answer = try await viewer.answer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+        #expect(EngineSdpSection.sections(of: offer.sdp).count == 3)
+        try await viewer.setRemoteDescription(EngineSessionDescription(type: .offer, sdp: offer.sdp))
+        let answer = try await viewer.answer(for: EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
         try await viewer.setLocalDescription(answer)
         return answer.sdp
     }
@@ -733,38 +733,38 @@ private final class RelayingSFU: Sendable {
 }
 
 /// The tracks a connection reports, as they come (+) and go (-).
-private final class Tracks: RTCPeerConnectionDelegate, @unchecked Sendable {
+private final class Tracks: EnginePeerConnectionDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [String] = []
     var log: [String] { lock.withLock { entries } }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd rtpReceiver: EngineMediaReceiver, streams: [EngineMediaStream]) {
         lock.withLock { entries.append("+\(rtpReceiver.track?.trackId ?? "")") }
     }
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove rtpReceiver: RTCRtpReceiver) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove rtpReceiver: EngineMediaReceiver) {
         lock.withLock { entries.append("-\(rtpReceiver.track?.trackId ?? "")") }
     }
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
-    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didGenerate candidate: EngineIceCandidate) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange stateChanged: EngineSignalingState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceGatheringState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceConnectionState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChangeStandardizedIceConnectionState newState: EngineIceConnectionState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didStartReceivingOn transceiver: EngineMediaTransceiver) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd stream: EngineMediaStream) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove stream: EngineMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peerConnection: EnginePeerConnection) {}
 }
 
 /// The states a cryptor reports.
-private final class States: RTCFrameCryptorDelegate {
-    private let (stream, continuation) = AsyncStream<RTCFrameCryptorState>.makeStream()
+private final class States: EngineFrameCryptorDelegate {
+    private let (stream, continuation) = AsyncStream<EngineFrameCryptorState>.makeStream()
 
-    func frameCryptor(_ frameCryptor: RTCFrameCryptor, didStateChangeWithParticipantId participantId: String, with state: RTCFrameCryptorState) {
+    func frameCryptor(_ frameCryptor: EngineFrameCryptor, didStateChangeWithParticipantId participantId: String, with state: EngineFrameCryptorState) {
         continuation.yield(state)
     }
 
     /// Whether it comes to `wanted` within ten seconds, from where the last call left off.
-    func arrives(_ wanted: RTCFrameCryptorState) async -> Bool {
+    func arrives(_ wanted: EngineFrameCryptorState) async -> Bool {
         await withTaskGroup(of: Bool.self) { group in
             group.addTask { [stream] in
                 for await state in stream where state == wanted { return true }
@@ -780,14 +780,14 @@ private final class States: RTCFrameCryptorDelegate {
     }
 }
 
-private final class Screen: RTCVideoRenderer, @unchecked Sendable {
+private final class Screen: EngineVideoRenderer, @unchecked Sendable {
     private let lock = NSLock()
     private var last: CGSize?
     private var shown = 0
     var count: Int { lock.withLock { shown } }
     var size: CGSize? { lock.withLock { last } }
     func setSize(_ size: CGSize) {}
-    func renderFrame(_ frame: RTCVideoFrame?) {
+    func renderFrame(_ frame: EngineVideoFrame?) {
         guard let frame else { return }
         lock.withLock {
             last = CGSize(width: Int(frame.width), height: Int(frame.height))
@@ -797,40 +797,40 @@ private final class Screen: RTCVideoRenderer, @unchecked Sendable {
 }
 
 /// Hands candidates to the other side, from `start` on.
-private final class Trickle: RTCPeerConnectionDelegate, @unchecked Sendable {
+private final class Trickle: EnginePeerConnectionDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private var waiting: [RTCIceCandidate]? = []
+    private var waiting: [EngineIceCandidate]? = []
     private var asked = 0
     var offersAskedFor: Int { lock.withLock { asked } }
-    var send: (@Sendable (RTCIceCandidate) async -> Void)?
+    var send: (@Sendable (EngineIceCandidate) async -> Void)?
 
     func start() {
-        let candidates = lock.withLock { () -> [RTCIceCandidate] in
+        let candidates = lock.withLock { () -> [EngineIceCandidate] in
             defer { waiting = nil }
             return waiting ?? []
         }
         for candidate in candidates { pass(candidate) }
     }
 
-    private func pass(_ candidate: RTCIceCandidate) {
+    private func pass(_ candidate: EngineIceCandidate) {
         Task { [send] in await send?(candidate) }
     }
 
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didGenerate candidate: EngineIceCandidate) {
         let isWaiting = lock.withLock { () -> Bool in
             waiting?.append(candidate)
             return waiting != nil
         }
         if !isWaiting { pass(candidate) }
     }
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
-    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) { lock.withLock { asked += 1 } }
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange stateChanged: EngineSignalingState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceGatheringState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceConnectionState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChangeStandardizedIceConnectionState newState: EngineIceConnectionState) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didStartReceivingOn transceiver: EngineMediaTransceiver) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd rtpReceiver: EngineMediaReceiver, streams: [EngineMediaStream]) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd stream: EngineMediaStream) {}
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove stream: EngineMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peerConnection: EnginePeerConnection) { lock.withLock { asked += 1 } }
 }
 #endif

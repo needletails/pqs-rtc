@@ -20,16 +20,16 @@ struct LocalSenderFrameKeyParticipantIdTests {
     private let connectionId = "conf-7f79fef9-f2cb-420f-bd57-2ce87e6d24aa"
     private let localSecretName = "Alice"
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
         return pc
     }
 
-    private func makeConnection(peerConnection: RTCPeerConnection) async throws -> RTCConnection {
+    private func makeConnection(peerConnection: EnginePeerConnection) async throws -> RTCConnection {
         let sender = try Call.Participant(secretName: localSecretName, nickname: localSecretName, deviceId: "alice-device")
         var call = try Call(sharedCommunicationId: connectionId, sender: sender, recipients: [])
         call.supportsVideo = true
@@ -40,7 +40,7 @@ struct LocalSenderFrameKeyParticipantIdTests {
         return RTCConnection(
             id: connectionId,
             peerConnection: peerConnection,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: connectionId,
                 logger: NeedleTailLogger("[LocalSenderFrameKeyParticipantIdTests]"),
                 continuation: continuation),

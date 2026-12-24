@@ -32,14 +32,14 @@ enum PeerConnectionNotifications: Sendable {
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new ICE gathering state.
-    case iceGatheringDidChange(String, RTCIceGatheringState)
+    case iceGatheringDidChange(String, EngineIceGatheringState)
 
     /// SDP signaling state changed for a given connection.
     ///
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new signaling state.
-    case signalingStateDidChange(String, RTCSignalingState)
+    case signalingStateDidChange(String, EngineSignalingState)
 
     /// A media stream was added.
     ///
@@ -69,7 +69,7 @@ enum PeerConnectionNotifications: Sendable {
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new ICE connection state.
-    case iceConnectionStateDidChange(String, RTCIceConnectionState)
+    case iceConnectionStateDidChange(String, EngineIceConnectionState)
 
     /// An ICE candidate was generated.
     ///
@@ -88,7 +88,7 @@ enum PeerConnectionNotifications: Sendable {
     /// - Parameters:
     ///   - connectionId: The owning connection identifier.
     ///   - state: The new standardized ICE connection state.
-    case standardizedIceConnectionState(String, RTCIceConnectionState)
+    case standardizedIceConnectionState(String, EngineIceConnectionState)
 
     /// ICE candidates were removed.
     ///

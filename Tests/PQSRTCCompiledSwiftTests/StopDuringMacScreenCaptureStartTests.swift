@@ -81,7 +81,7 @@ struct StopDuringMacScreenCaptureStartTests {
     /// An SFU room whose join offer is answered (stable), with a second PeerConnection as the SFU.
     private func makeStableSfuRoom(
         transport: Transport
-    ) async throws -> (RTCSession, RTCConnection, RTCPeerConnection) {
+    ) async throws -> (RTCSession, RTCConnection, EnginePeerConnection) {
         let session = await RTCSession(iceServers: ["stun:stun.l.google.com:19302"], username: "u", password: "p", delegate: transport)
 
         let sfuRecipientId = "sfu"
@@ -103,8 +103,8 @@ struct StopDuringMacScreenCaptureStartTests {
 
         let connection = try #require(await session.connectionManager.findConnection(with: sfuRecipientId))
         let clientPC = connection.peerConnection
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        let config = RTCConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
         let sfuPC = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
         try await sfuPC.setRemoteDescription(try #require(clientPC.localDescription))
         let joinAnswer = try await sfuPC.answer(for: constraints)

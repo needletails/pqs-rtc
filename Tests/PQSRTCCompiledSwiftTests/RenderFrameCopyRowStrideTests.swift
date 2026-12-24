@@ -6,13 +6,13 @@ import Testing
 #if !os(Android)
 import CoreVideo
 
-/// The render-safe copy in ``RTCVideoRenderWrapper`` allocates its own destination pixel buffer,
+/// The render-safe copy in ``EngineVideoRenderWrapper`` allocates its own destination pixel buffer,
 /// whose bytes-per-row CoreVideo picks. A decoded source buffer can carry different row padding,
 /// so every row must land at the destination's own row offset.
 @Suite(.serialized)
 struct RenderFrameCopyRowStrideTests {
     private final class FrameBox: @unchecked Sendable {
-        var frame: RTCVideoFrame?
+        var frame: EngineVideoFrame?
     }
 
     private struct Plane {
@@ -84,12 +84,12 @@ struct RenderFrameCopyRowStrideTests {
         try #require(status == kCVReturnSuccess)
         let sourceBuffer = try #require(source)
 
-        let renderer = RTCVideoRenderWrapper(id: "row-stride")
+        let renderer = EngineVideoRenderWrapper(id: "row-stride")
         let box = FrameBox()
         renderer.frameOutput = { box.frame = $0 }
-        renderer.renderFrame(RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: sourceBuffer), rotation: ._0, timeStampNs: 1))
+        renderer.renderFrame(EngineVideoFrame(buffer: EnginePixelBuffer(pixelBuffer: sourceBuffer), rotation: ._0, timeStampNs: 1))
 
-        let copied = try #require((box.frame?.buffer as? RTCCVPixelBuffer)?.pixelBuffer)
+        let copied = try #require((box.frame?.buffer as? EnginePixelBuffer)?.pixelBuffer)
         try #require(copied !== sourceBuffer)
         CVPixelBufferLockBaseAddress(copied, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(copied, .readOnly) }

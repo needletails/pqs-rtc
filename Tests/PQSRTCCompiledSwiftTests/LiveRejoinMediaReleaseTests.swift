@@ -51,7 +51,7 @@ struct LiveRejoinMediaReleaseTests {
         )
         let before = try #require(await session.connectionManager.findConnection(with: room))
         #expect(before.localAudioTrack != nil)
-        #expect(before.peerConnection.senders.contains { $0.track?.kind == kRTCMediaStreamTrackKindAudio })
+        #expect(before.peerConnection.senders.contains { $0.track?.kind == kEngineMediaTrackKindAudio })
 
         // The ended attempt's leftover end path (UI tearDownCall, CallManager.endCall,
         // Android endCall) runs after the rejoin is live.
@@ -59,7 +59,7 @@ struct LiveRejoinMediaReleaseTests {
 
         let after = try #require(await session.connectionManager.findConnection(with: room))
         #expect(after.localAudioTrack != nil, "ended attempt's release cleared the live attempt's audio track")
-        #expect(after.peerConnection.senders.contains { $0.track?.kind == kRTCMediaStreamTrackKindAudio },
+        #expect(after.peerConnection.senders.contains { $0.track?.kind == kEngineMediaTrackKindAudio },
                 "ended attempt's release removed the live attempt's audio sender")
         #expect(await session.connectionFallbackStateByConnectionId[room.normalizedConnectionId] != nil,
                 "ended attempt's release cleared the live attempt's ICE fallback state")

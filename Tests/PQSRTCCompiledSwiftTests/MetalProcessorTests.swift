@@ -146,8 +146,8 @@ struct MetalProcessorTests {
         width: Int32,
         height: Int32,
         color: (y: UInt8, u: UInt8, v: UInt8)
-    ) -> RTCMutableI420Buffer {
-        let buffer = RTCMutableI420Buffer(width: width, height: height)
+    ) -> EngineMutableI420Buffer {
+        let buffer = EngineMutableI420Buffer(width: width, height: height)
         memset(buffer.mutableDataY, Int32(color.y), Int(buffer.strideY * buffer.height))
         memset(buffer.mutableDataU, Int32(color.u), Int(buffer.strideU * buffer.chromaHeight))
         memset(buffer.mutableDataV, Int32(color.v), Int(buffer.strideV * buffer.chromaHeight))

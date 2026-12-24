@@ -12,7 +12,7 @@ import NeedleTailLogger
 ///
 /// `ApplePeerConnectionDelegate` adapts WebRTC delegate callbacks into
 /// `PeerConnectionNotifications` events, which are yielded into the session's notification stream.
-final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @unchecked Sendable {
+final class ApplePeerConnectionDelegate: NSObject, EnginePeerConnectionDelegate, @unchecked Sendable {
     
     private let connectionId: String
     private let lock = NSLock()
@@ -40,7 +40,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceGatheringState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -50,7 +50,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange stateChanged: EngineSignalingState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -60,7 +60,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd stream: EngineMediaStream) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -71,20 +71,20 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
     }
 
     // Unified Plan: invoked when a new remote receiver/track is added.
-    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didAdd rtpReceiver: EngineMediaReceiver, streams: [EngineMediaStream]) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
             let kind = rtpReceiver.track?.kind ?? "unknown"
             let trackId = rtpReceiver.track?.trackId ?? ""
             let streamIds = streams.map { $0.streamId }
-            self.logger.log(level: .info, message: "Receiver added connection=\(self.connectionId) kind=\(kind) trackId=\(trackId) streams=\(streamIds) pc=\(RTCPeerConnectionMediaDiagnostics.summary(peerConnection))")
+            self.logger.log(level: .info, message: "Receiver added connection=\(self.connectionId) kind=\(kind) trackId=\(trackId) streams=\(streamIds) pc=\(EnginePeerConnectionMediaDiagnostics.summary(peerConnection))")
             guard !self.connectionId.isEmpty else { return }
             self.continuation.yield(.didAddReceiver(self.connectionId, kind, streamIds, trackId))
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove stream: EngineMediaStream) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -94,7 +94,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {
+    func peerConnectionShouldNegotiate(_ peerConnection: EnginePeerConnection) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -104,7 +104,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChange newState: EngineIceConnectionState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -114,7 +114,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didGenerate candidate: EngineIceCandidate) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -124,7 +124,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChangeStandardizedIceConnectionState newState: RTCIceConnectionState) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didChangeStandardizedIceConnectionState newState: EngineIceConnectionState) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -134,7 +134,7 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didRemove candidates: [EngineIceCandidate]) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
@@ -144,13 +144,13 @@ final class ApplePeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate, @u
         }
     }
     
-    func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
+    func peerConnection(_ peerConnection: EnginePeerConnection, didStartReceivingOn transceiver: EngineMediaTransceiver) {
         lock.withLock { [weak self] in
             guard let self else { return }
             guard !self.isShutdown else { return }
             let trackKind = transceiver.receiver.track?.kind ?? "unknown"
             let trackId = transceiver.receiver.track?.trackId ?? "nil"
-            self.logger.log(level: .info, message: "Started receiving on transceiver connection=\(self.connectionId) kind=\(trackKind) trackId=\(trackId) pc=\(RTCPeerConnectionMediaDiagnostics.summary(peerConnection))")
+            self.logger.log(level: .info, message: "Started receiving on transceiver connection=\(self.connectionId) kind=\(trackKind) trackId=\(trackId) pc=\(EnginePeerConnectionMediaDiagnostics.summary(peerConnection))")
             guard !self.connectionId.isEmpty else { return }
             self.continuation.yield(.startedReceiving(self.connectionId, trackKind))
         }

@@ -58,9 +58,9 @@ struct HangupDuringSfuRenegotiationAnswerTests {
         case peerConnectionCreationFailed
     }
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -97,7 +97,7 @@ struct HangupDuringSfuRenegotiationAnswerTests {
         await session.connectionManager.addConnection(RTCConnection(
             id: connectionId,
             peerConnection: local,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: connectionId,
                 logger: NeedleTailLogger("[HangupDuringSfuRenegotiationAnswerTests]"),
                 continuation: continuation
@@ -113,7 +113,7 @@ struct HangupDuringSfuRenegotiationAnswerTests {
         // The SFU offers a relay m-line (a member joined).
         let sfuPeer = try makePeerConnection()
         _ = sfuPeer.addTransceiver(of: .audio)
-        let noConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let noConstraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let offer = try await sfuPeer.offer(for: noConstraints)
         try await sfuPeer.setLocalDescription(offer)
         let sfuOffer = try SessionDescription(fromRTC: offer)

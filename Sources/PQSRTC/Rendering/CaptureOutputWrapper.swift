@@ -25,7 +25,7 @@ final class CaptureOutputWrapper: NSObject, AVCaptureVideoDataOutputSampleBuffer
         var output: AVCaptureOutput
         var sampleBuffer: CMSampleBuffer
         var connection: AVCaptureConnection
-        var rtcVideoRotation: RTCVideoRotation?
+        var rtcVideoRotation: EngineVideoRotation?
     }
     
     private let lock = NSLock()

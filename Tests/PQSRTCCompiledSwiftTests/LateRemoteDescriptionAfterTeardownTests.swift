@@ -8,11 +8,11 @@ import NeedleTailLogger
 
 /// Withholds the return of `setRemoteDescription` once the description is applied, so
 /// `setRemote` stays suspended there while the test tears the call down.
-private final class HeldPeerConnection: RTCPeerConnection, @unchecked Sendable {
+private final class HeldPeerConnection: EnginePeerConnection, @unchecked Sendable {
     private let applied = AsyncStream<(any Error)?>.makeStream()
     private let released = AsyncStream<Void>.makeStream()
 
-    override func setRemoteDescription(_ description: RTCSessionDescription) async throws {
+    override func setRemoteDescription(_ description: EngineSessionDescription) async throws {
         do {
             try await super.setRemoteDescription(description)
             applied.continuation.yield(nil)
@@ -54,7 +54,7 @@ struct LateRemoteDescriptionAfterTeardownTests {
     private let events = TestTransportEvents()
 
     private func makePeerConnection() -> HeldPeerConnection {
-        HeldPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+        HeldPeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: nil)
     }
 
     /// An inbound 1:1 call from Alice to Bob, the local participant.
@@ -75,7 +75,7 @@ struct LateRemoteDescriptionAfterTeardownTests {
         await session.connectionManager.addConnection(RTCConnection(
             id: call.sharedCommunicationId,
             peerConnection: peerConnection,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: call.sharedCommunicationId,
                 logger: NeedleTailLogger("[LateRemoteDescriptionAfterTeardownTests]"),
                 continuation: continuation
@@ -95,7 +95,7 @@ struct LateRemoteDescriptionAfterTeardownTests {
         let alice = makePeerConnection()
         defer { alice.close() }
         _ = alice.addTransceiver(of: .audio)
-        let offer = try await alice.offer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+        let offer = try await alice.offer(for: EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
         return try SessionDescription(fromRTC: offer)
     }
 
@@ -161,11 +161,11 @@ struct LateRemoteDescriptionAfterTeardownTests {
             contentsOf: packageRoot.appendingPathComponent("Sources/PQSRTC/RTCSession+Exchange.swift"),
             encoding: .utf8
         )
-        for setRemote in ["setRemote(\n        sdp: RTCSessionDescription,", "setRemote(\n        sdp: RTCSessionDescription,"] {
+        for setRemote in ["setRemote(\n        sdp: EngineSessionDescription,", "setRemote(\n        sdp: EngineSessionDescription,"] {
             let body = try SourceContract.sourceBody(of: setRemote, in: exchange)
             #expect(body.contains("return await recordRemoteDescriptionApplied(on: connection, call: call)"))
         }
-        #expect(exchange.components(separatedBy: "pcState = PeerConnectionState.setRemote").count - 1 == 1)
+        #expect(exchange.components(separatedBy: "pcState = RemoteDescriptionState.setRemote").count - 1 == 1)
         #expect(exchange.components(separatedBy: "] = .setRemote").count - 1 == 1)
         let helper = try SourceContract.sourceBody(of: "recordRemoteDescriptionApplied", in: exchange)
         #expect(helper.contains("=== connection.peerConnection"))

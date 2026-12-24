@@ -20,8 +20,8 @@ import Synchronization
 
 /// The device's microphone and speaker for every call of this process. The microphone runs
 /// while a connected call uses it; the host picks the route and the audio mode.
-final class RTCCallAudio: Sendable {
-    static let shared = RTCCallAudio()
+final class EngineAudio: Sendable {
+    static let shared = EngineAudio()
 
     private struct State {
         var users: Set<ObjectIdentifier> = []

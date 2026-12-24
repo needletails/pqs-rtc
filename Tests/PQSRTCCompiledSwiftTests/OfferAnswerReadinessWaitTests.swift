@@ -22,8 +22,8 @@ struct OfferAnswerReadinessWaitTests {
     }
 
     private func makeConnection(call: Call) async throws -> RTCConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -34,7 +34,7 @@ struct OfferAnswerReadinessWaitTests {
         )
         let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         _ = stream
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: call.sharedCommunicationId,
             logger: NeedleTailLogger("[OfferAnswerReadinessWaitTests]"),
             continuation: continuation

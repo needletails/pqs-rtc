@@ -20,9 +20,9 @@ struct ScreenShareRenegotiationTests {
 
     private var conferenceConnectionId: String { "#conf-screenshare-renegotiation" }
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -42,7 +42,7 @@ struct ScreenShareRenegotiationTests {
     }
 
     private func makeConferenceConnection(
-        peerConnection: RTCPeerConnection,
+        peerConnection: EnginePeerConnection,
         connectionId: String? = nil,
         call overrideCall: Call? = nil
     ) async throws -> RTCConnection {
@@ -60,7 +60,7 @@ struct ScreenShareRenegotiationTests {
         )
         let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         _ = stream
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: connectionId,
             logger: NeedleTailLogger("[ScreenShareRenegotiationTests]"),
             continuation: continuation
@@ -78,7 +78,7 @@ struct ScreenShareRenegotiationTests {
         )
     }
 
-    private func makeScreenVideoTrack(trackId: String = "screen_echo_conf") -> RTCVideoTrack {
+    private func makeScreenVideoTrack(trackId: String = "screen_echo_conf") -> EngineVideoTrack {
         let source = RTCSession.factory.videoSource()
         return RTCSession.factory.videoTrack(with: source, trackId: trackId)
     }
@@ -110,7 +110,7 @@ struct ScreenShareRenegotiationTests {
         return label.hasPrefix(RTCSession.screenTrackPrefix) ? label : nil
     }
 
-    private func makeCameraVideoTrack(trackId: String = "camera_echo_conf") -> RTCVideoTrack {
+    private func makeCameraVideoTrack(trackId: String = "camera_echo_conf") -> EngineVideoTrack {
         let source = RTCSession.factory.videoSource()
         return RTCSession.factory.videoTrack(with: source, trackId: trackId)
     }
@@ -189,7 +189,7 @@ struct ScreenShareRenegotiationTests {
         """
     }
 
-    private func makeViewerConferenceConnection(peerConnection: RTCPeerConnection) async throws -> RTCConnection {
+    private func makeViewerConferenceConnection(peerConnection: EnginePeerConnection) async throws -> RTCConnection {
         let keyManager = KeyManager()
         let localIdentity = try await keyManager.generateSenderIdentity(
             connectionId: conferenceConnectionId,
@@ -197,7 +197,7 @@ struct ScreenShareRenegotiationTests {
         )
         let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         _ = stream
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: conferenceConnectionId,
             logger: NeedleTailLogger("[ScreenShareRenegotiationTests]"),
             continuation: continuation
@@ -267,7 +267,7 @@ struct ScreenShareRenegotiationTests {
     }
 
     private func negotiateScreenShareOntoReceiver(
-        receiver: RTCPeerConnection,
+        receiver: EnginePeerConnection,
         participant: String = "echo"
     ) async throws -> String {
         let sender = try makePeerConnection()
@@ -276,7 +276,7 @@ struct ScreenShareRenegotiationTests {
             throw TestError.negotiationFailed("Failed to add screen sender track")
         }
 
-        let constraints = RTCMediaConstraints(
+        let constraints = EngineMediaConstraints(
             mandatoryConstraints: [
                 "OfferToReceiveAudio": "false",
                 "OfferToReceiveVideo": "false",
@@ -288,7 +288,7 @@ struct ScreenShareRenegotiationTests {
         try await sender.setLocalDescription(offer)
         try await receiver.setRemoteDescription(offer)
 
-        let answerConstraints = RTCMediaConstraints(
+        let answerConstraints = EngineMediaConstraints(
             mandatoryConstraints: [
                 "OfferToReceiveAudio": "false",
                 "OfferToReceiveVideo": "true",
@@ -444,7 +444,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC)
 
         var connection = try await makeConferenceConnection(peerConnection: receiverPC)
-        if let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        if let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) {
             connection.remoteScreenTracksByParticipantId["echo"] = screenTrack
@@ -665,7 +665,7 @@ struct ScreenShareRenegotiationTests {
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
         let screenTrackId = "screen_nudge_\(conferenceConnectionId)"
-        if let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        if let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) {
             connection.remoteScreenTracksByParticipantId["nudge"] = screenTrack
@@ -724,7 +724,7 @@ struct ScreenShareRenegotiationTests {
         guard let screenTransceiver = receiverPC.transceivers.first(where: {
             RTCSession.isScreenShareId($0.receiver.track?.trackId ?? "")
         }),
-              let relayTrack = screenTransceiver.receiver.track as? RTCVideoTrack
+              let relayTrack = screenTransceiver.receiver.track as? EngineVideoTrack
         else {
             Issue.record("Missing live screen receiver transceiver")
             return
@@ -769,7 +769,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -808,7 +808,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -870,7 +870,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -938,7 +938,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -974,7 +974,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -1012,7 +1012,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -1138,7 +1138,7 @@ struct ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -1174,7 +1174,7 @@ struct ScreenShareRenegotiationTests {
         let receiverPC = try makePeerConnection()
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -1208,7 +1208,7 @@ struct ScreenShareRenegotiationTests {
         let receiverPC = try makePeerConnection()
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
-        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let screenTrack = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { RTCSession.isScreenShareId($0.trackId) }
         ) else {
             Issue.record("Missing live screen receiver")
@@ -1242,7 +1242,7 @@ struct ScreenShareRenegotiationTests {
         let localIdentity = try await keyManager.generateSenderIdentity(connectionId: oneToOneId, secretName: "nudge")
         let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         _ = stream
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: oneToOneId,
             logger: NeedleTailLogger("[ScreenShareRenegotiationTests]"),
             continuation: continuation
@@ -1709,7 +1709,7 @@ extension ScreenShareRenegotiationTests {
             throw TestError.negotiationFailed("Failed to add echo relay sender tracks")
         }
 
-        let offerConstraints = RTCMediaConstraints(
+        let offerConstraints = EngineMediaConstraints(
             mandatoryConstraints: [
                 "OfferToReceiveAudio": "false",
                 "OfferToReceiveVideo": "false",
@@ -1720,7 +1720,7 @@ extension ScreenShareRenegotiationTests {
         try await sender.setLocalDescription(offer)
         try await receiverPC.setRemoteDescription(offer)
 
-        let answerConstraints = RTCMediaConstraints(
+        let answerConstraints = EngineMediaConstraints(
             mandatoryConstraints: [
                 "OfferToReceiveAudio": "false",
                 "OfferToReceiveVideo": "true",
@@ -1731,9 +1731,9 @@ extension ScreenShareRenegotiationTests {
         try await receiverPC.setLocalDescription(answer)
         try await sender.setRemoteDescription(answer)
 
-        guard let liveRelayTrack = receiverPC.transceivers.compactMap({ transceiver -> RTCVideoTrack? in
+        guard let liveRelayTrack = receiverPC.transceivers.compactMap({ transceiver -> EngineVideoTrack? in
             guard transceiver.mediaType == .video,
-                  let track = transceiver.receiver.track as? RTCVideoTrack,
+                  let track = transceiver.receiver.track as? EngineVideoTrack,
                   track.trackId == relayScreenTrack.trackId
             else { return nil }
             return track
@@ -1986,7 +1986,7 @@ extension ScreenShareRenegotiationTests {
         _ = try await negotiateScreenShareOntoReceiver(receiver: receiverPC, participant: "nudge")
 
         var connection = try await makeViewerConferenceConnection(peerConnection: receiverPC)
-        guard let _ = receiverPC.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first(
+        guard let _ = receiverPC.transceivers.compactMap({ $0.receiver.track as? EngineVideoTrack }).first(
             where: { $0.readyState != .ended }
         ) else {
             Issue.record("Missing live relay receiver")

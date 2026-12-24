@@ -16,11 +16,11 @@ struct AndroidRTCClientTests {
 
     init() { client = AndroidRTCClient(capture: capture) }
 
-    private func connect(_ delegate: AndroidPeerConnectionDelegate? = nil) throws -> RTCPeerConnection {
-        try client.makeConnection(with: RTCConfiguration(), delegate: delegate)
+    private func connect(_ delegate: AndroidPeerConnectionDelegate? = nil) throws -> EnginePeerConnection {
+        try client.makeConnection(with: EnginePeerConnectionConfiguration(), delegate: delegate)
     }
 
-    private let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private let none = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
 
     // MARK: One connection at a time
 
@@ -68,8 +68,8 @@ struct AndroidRTCClientTests {
 
     @Test("without a connection, negotiation fails instead of waiting")
     func negotiationWithoutConnectionThrows() async {
-        await #expect(throws: RTCClientErrors.self) { try await client.createOffer(constraints: none) }
-        await #expect(throws: RTCClientErrors.self) { try await client.createAnswer(constraints: none) }
+        await #expect(throws: AndroidRTCClientError.self) { try await client.createOffer(constraints: none) }
+        await #expect(throws: AndroidRTCClientError.self) { try await client.createAnswer(constraints: none) }
         #expect(await client.getInboundRemoteVideoCounters() == nil)
     }
 
@@ -87,7 +87,7 @@ struct AndroidRTCClientTests {
         client.startLocalVideoCaptureIfNeeded()
         #expect(capture.events == ["camera front=true"])
 
-        let sections = RTCSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
+        let sections = EngineSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
         #expect(sections.map(\.trackId) == ["audio_a", "video_a"])
         #expect(sections.map(\.streamIds) == [["stream_a"], ["stream_a"]])
         #expect(sections.map(\.direction) == [.sendRecv, .sendRecv])
@@ -120,14 +120,14 @@ struct AndroidRTCClientTests {
 
         let first = try client.prepareScreenShareSendRecv(id: "a", width: 100, height: 200, fps: 5)
         #expect(connection.transceivers.map(\.direction) == [.sendRecv, .sendRecv, .sendOnly])
-        let shared = RTCSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
+        let shared = EngineSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
         #expect(shared.last?.streamIds == ["screen_a"])
 
         client.stopScreenCapture()
         #expect(first.readyState == .ended)
         #expect(connection.transceivers[2].sender.track == nil)
         #expect(connection.transceivers[2].sender.streamIds.isEmpty)
-        let stopped = RTCSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
+        let stopped = EngineSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
         #expect(stopped.last?.direction.sends == false)
 
         let second = try client.prepareScreenShareSendRecv(id: "a", width: 100, height: 200, fps: 5)
@@ -145,7 +145,7 @@ struct AndroidRTCClientTests {
         let connection = try connect()
         _ = connection.addTransceiver(of: .video)
         _ = try client.prepareScreenShareSendRecv(id: "a", width: 100, height: 200, fps: 5)
-        let sections = RTCSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
+        let sections = EngineSdpSection.sections(of: try await client.createOffer(constraints: none).sdp)
         #expect(sections.count == 2)
         #expect(sections.last?.trackId == "screen_a")
         #expect(sections.last?.streamIds == ["screen_a"])
@@ -169,7 +169,7 @@ struct AndroidRTCClientTests {
 
         // The same salt as before: both sides must ratchet alike.
         client.setKey(key, with: 1, forParticipant: "bob", ratchetSalt: Data("other".utf8))
-        let expected = RTCFrameCryptorKeyProvider(ratchetSalt: salt, ratchetWindowSize: 8, sharedKeyMode: false, failureTolerance: 32, keyRingSize: 16)
+        let expected = EngineFrameCryptorKeyProvider(ratchetSalt: salt, ratchetWindowSize: 8, sharedKeyMode: false, failureTolerance: 32, keyRingSize: 16)
         expected.setKey(key, with: 1, forParticipant: "bob")
         #expect(client.ratchetKey(forParticipant: "bob", index: 1) == expected.ratchetKey("bob", with: 1))
     }
@@ -316,9 +316,9 @@ struct AndroidRTCClientTests {
     }
 
     /// Bob offers a microphone, a camera and a screen, and the client takes the offer.
-    private func offerFromPeer() async throws -> RTCPeerConnection {
-        let factory = RTCPeerConnectionFactory()
-        let peer = RTCPeerConnection(configuration: RTCConfiguration(), delegate: nil)
+    private func offerFromPeer() async throws -> EnginePeerConnection {
+        let factory = EnginePeerConnectionFactory()
+        let peer = EnginePeerConnection(configuration: EnginePeerConnectionConfiguration(), delegate: nil)
         _ = peer.add(factory.audioTrack(withTrackId: "audio_bob"), streamIds: ["stream_bob"])
         _ = peer.add(factory.videoTrack(with: factory.videoSource(), trackId: "video_bob"), streamIds: ["stream_bob"])
         _ = peer.add(factory.videoTrack(with: factory.screenSource(), trackId: "screen_bob"), streamIds: ["stream_bob"])
@@ -359,9 +359,9 @@ struct AndroidRTCClientTests {
 private final class FakeCapture: AndroidCapture {
     private let log = Mutex<[String]>([])
     var events: [String] { log.withLock { $0 } }
-    func startCamera(useFrontCamera: Bool, into source: RTCVideoSource) { log.withLock { $0.append("camera front=\(useFrontCamera)") } }
+    func startCamera(useFrontCamera: Bool, into source: EngineVideoSource) { log.withLock { $0.append("camera front=\(useFrontCamera)") } }
     func stopCamera() { log.withLock { $0.append("stop camera") } }
-    func startScreen(width: Int, height: Int, fps: Int, into source: RTCVideoSource) { log.withLock { $0.append("screen \(width)x\(height)@\(fps)") } }
+    func startScreen(width: Int, height: Int, fps: Int, into source: EngineVideoSource) { log.withLock { $0.append("screen \(width)x\(height)@\(fps)") } }
     func stopScreen() { log.withLock { $0.append("stop screen") } }
 }
 #endif

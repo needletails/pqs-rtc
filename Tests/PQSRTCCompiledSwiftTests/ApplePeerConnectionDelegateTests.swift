@@ -12,10 +12,10 @@ struct ApplePeerConnectionDelegateTests {
         case peerConnectionCreationFailed
     }
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
 
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -56,7 +56,7 @@ struct ApplePeerConnectionDelegateTests {
 
         let pc = try makePeerConnection()
 
-        delegate.peerConnection(pc, didChange: RTCIceGatheringState.gathering)
+        delegate.peerConnection(pc, didChange: EngineIceGatheringState.gathering)
         let event1 = await nextEvent(from: stream)
 
         switch event1 {
@@ -67,7 +67,7 @@ struct ApplePeerConnectionDelegateTests {
             Issue.record("Expected .iceGatheringDidChange")
         }
 
-        delegate.peerConnection(pc, didChange: RTCSignalingState.haveLocalOffer)
+        delegate.peerConnection(pc, didChange: EngineSignalingState.haveLocalOffer)
         let event2 = await nextEvent(from: stream)
 
         switch event2 {
@@ -102,7 +102,7 @@ struct ApplePeerConnectionDelegateTests {
             Issue.record("Expected .shouldNegotiate")
         }
 
-        let candidate = RTCIceCandidate(sdp: "candidate: 1 1 UDP 1234 1.2.3.4 9999 typ host", sdpMLineIndex: 0, sdpMid: "0")
+        let candidate = EngineIceCandidate(sdp: "candidate: 1 1 UDP 1234 1.2.3.4 9999 typ host", sdpMLineIndex: 0, sdpMid: "0")
         delegate.peerConnection(pc, didGenerate: candidate)
         let event2 = await nextEvent(from: stream)
 

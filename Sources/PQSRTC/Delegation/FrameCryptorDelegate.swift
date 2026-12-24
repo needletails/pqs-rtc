@@ -19,10 +19,10 @@
 import Foundation
 import NeedleTailLogger
 
-final class FrameCryptorDelegate: NSObject, RTCFrameCryptorDelegate, @unchecked Sendable {
+final class FrameCryptorDelegate: NSObject, EngineFrameCryptorDelegate, @unchecked Sendable {
     private let logger: NeedleTailLogger
     private let stateHandlerLock = NSLock()
-    private var stateHandler: (@Sendable (String, RTCFrameCryptorState) -> Void)?
+    private var stateHandler: (@Sendable (String, EngineFrameCryptorState) -> Void)?
 
     init(logger: NeedleTailLogger = NeedleTailLogger("[FrameCryptor]")) {
         self.logger = logger
@@ -30,14 +30,14 @@ final class FrameCryptorDelegate: NSObject, RTCFrameCryptorDelegate, @unchecked 
     }
 
     /// Forwards state changes (H1: surface decrypt failures instead of log-only).
-    func setStateChangeHandler(_ handler: (@Sendable (String, RTCFrameCryptorState) -> Void)?) {
+    func setStateChangeHandler(_ handler: (@Sendable (String, EngineFrameCryptorState) -> Void)?) {
         stateHandlerLock.lock()
         stateHandler = handler
         stateHandlerLock.unlock()
     }
 
     var lastOkLogTime: [String: Date] = [:]
-    func frameCryptor(_ frameCryptor: RTCFrameCryptor, didStateChangeWithParticipantId participantId: String, with stateChanged: RTCFrameCryptorState) {
+    func frameCryptor(_ frameCryptor: EngineFrameCryptor, didStateChangeWithParticipantId participantId: String, with stateChanged: EngineFrameCryptorState) {
         stateHandlerLock.lock()
         let handler = stateHandler
         stateHandlerLock.unlock()

@@ -25,7 +25,7 @@ import NeedleTailLogger
 import AVFoundation
 
 /// Receives full-device ReplayKit Broadcast Upload frames from the app extension and
-/// pushes them into a WebRTC `RTCVideoSource`.
+/// pushes them into a WebRTC `EngineVideoSource`.
 final class iOSScreenCaptureSource: @unchecked Sendable {
 
     private let logger = NeedleTailLogger("[iOSScreenCaptureSource]")
@@ -34,8 +34,8 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
     private static let optionsFileName = "rp-options.json"
     private static let stopFileName = "rp-stop"
 
-    private weak var videoSource: RTCVideoSource?
-    private let capturer = RTCVideoCapturer()
+    private weak var videoSource: EngineVideoSource?
+    private let capturer = EngineVideoCapturer()
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private let relayQueue = DispatchQueue(label: "com.needletails.pqsrtc.replaykit.broadcast-receiver", qos: .userInteractive)
     private let stateLock = NSLock()
@@ -63,12 +63,12 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
 
     /// Starts the app-side receiver. The host app should launch `RPSystemBroadcastPickerView`
     /// after this returns so the extension can connect to the published port.
-    func startCapture(videoSource: RTCVideoSource) async throws {
+    func startCapture(videoSource: EngineVideoSource) async throws {
         try await startCapture(options: ScreenShareOptions(), videoSource: videoSource)
     }
 
     /// Starts the app-side receiver with the selected broadcast options.
-    func startCapture(options: ScreenShareOptions, videoSource: RTCVideoSource) async throws {
+    func startCapture(options: ScreenShareOptions, videoSource: EngineVideoSource) async throws {
         if currentIsRunning {
             await stopCapture()
         }
@@ -372,8 +372,8 @@ final class iOSScreenCaptureSource: @unchecked Sendable {
             logger.log(level: .warning, message: "ReplayKit relay failed to decode video packet")
             return
         }
-        let rtcPixelBuffer = RTCCVPixelBuffer(pixelBuffer: pixelBuffer)
-        let frame = RTCVideoFrame(
+        let rtcPixelBuffer = EnginePixelBuffer(pixelBuffer: pixelBuffer)
+        let frame = EngineVideoFrame(
             buffer: rtcPixelBuffer,
             rotation: ._0,
             timeStampNs: packet.timestampNs

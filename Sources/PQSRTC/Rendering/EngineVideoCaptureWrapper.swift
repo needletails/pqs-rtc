@@ -1,5 +1,5 @@
 //
-//  RTCVideoCaptureWrapper.swift
+//  EngineVideoCaptureWrapper.swift
 //  pqs-rtc
 //
 //  Created by Cole M on 1/11/25.
@@ -18,7 +18,7 @@
 #if os(iOS) || os(macOS)
 import AVFoundation
 import NeedleTailLogger
-final class RTCVideoCaptureWrapper: RTCVideoCapturer, @unchecked Sendable {
+final class EngineVideoCaptureWrapper: EngineVideoCapturer, @unchecked Sendable {
     
     private let lock = NSLock()
     private var nanoseconds: Float64 = 0
@@ -26,7 +26,7 @@ final class RTCVideoCaptureWrapper: RTCVideoCapturer, @unchecked Sendable {
     private var capturedFrameCount: UInt64 = 0
     private var lastCaptureUptimeNanoseconds: UInt64 = 0
     
-    override internal init(delegate: RTCVideoCapturerDelegate) {
+    override internal init(delegate: EngineVideoCapturerDelegate) {
         super.init(delegate: delegate)
     }
     
@@ -35,21 +35,21 @@ final class RTCVideoCaptureWrapper: RTCVideoCapturer, @unchecked Sendable {
         captureSession: AVCaptureSession,
         sampleBuffer: CMSampleBuffer,
         connection: AVCaptureConnection,
-        rotation: RTCVideoRotation
+        rotation: EngineVideoRotation
     ) {
         lock.lock()
         defer {
             lock.unlock()
         }
         let timeStampNs = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer)) * kNanosecondsPerSecond
-        let rtcPixelBuffer = RTCCVPixelBuffer(pixelBuffer: pixelBuffer)
-        let rtcVideoFrame = RTCVideoFrame(buffer: rtcPixelBuffer, rotation: rotation, timeStampNs: Int64(timeStampNs))
+        let rtcPixelBuffer = EnginePixelBuffer(pixelBuffer: pixelBuffer)
+        let rtcVideoFrame = EngineVideoFrame(buffer: rtcPixelBuffer, rotation: rotation, timeStampNs: Int64(timeStampNs))
         self.delegate?.capturer(self, didCapture: rtcVideoFrame)
         capturedFrameCount &+= 1
         lastCaptureUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
     }
 
-    func updateCaptureDelegate(_ delegate: RTCVideoCapturerDelegate) {
+    func updateCaptureDelegate(_ delegate: EngineVideoCapturerDelegate) {
         lock.lock()
         defer {
             lock.unlock()

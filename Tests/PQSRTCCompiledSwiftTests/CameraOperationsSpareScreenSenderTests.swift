@@ -19,17 +19,17 @@ struct CameraOperationsSpareScreenSenderTests {
 
     private struct Fixture {
         let session: RTCSession
-        let cameraTrack: RTCVideoTrack
-        let screenTrack: RTCVideoTrack
-        let cameraSender: RTCRtpSender
-        let screenSender: RTCRtpSender
+        let cameraTrack: EngineVideoTrack
+        let screenTrack: EngineVideoTrack
+        let cameraSender: EngineMediaSender
+        let screenSender: EngineMediaSender
     }
 
     /// A video call that is sharing its screen: a camera sender and a screen sender on one peer connection,
     /// added the way `createLocalVideoTrack` and `addAppleScreenSender` add them.
     private func makeSharingCall() async throws -> Fixture {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -65,7 +65,7 @@ struct CameraOperationsSpareScreenSenderTests {
         var connection = RTCConnection(
             id: connectionId,
             peerConnection: peerConnection,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: connectionId,
                 logger: NeedleTailLogger("[CameraOperationsSpareScreenSenderTests]"),
                 continuation: continuation
@@ -129,7 +129,7 @@ struct CameraOperationsSpareScreenSenderTests {
             Issue.record("connection missing")
             return
         }
-        let targets = RTCAdaptiveVideoTargets.whileSignalling
+        let targets = EngineAdaptiveVideoTargets.whileSignalling
         await fixture.session.applyVideoSenderTargets(targets, connection: connection)
 
         let cameraEncoding = try #require(fixture.cameraSender.parameters.encodings.first)

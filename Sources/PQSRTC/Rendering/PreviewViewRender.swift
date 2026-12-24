@@ -38,7 +38,7 @@ actor PreviewViewRender: RendererDelegate {
     private let ciContext: CIContext
     var streamTask: Task<Void, Error>?
     
-    let rtcVideoRenderWrapper = RTCVideoRenderWrapper(id: "PreviewViewRender", needsRendering: false)
+    let rtcVideoRenderWrapper = EngineVideoRenderWrapper(id: "PreviewViewRender", needsRendering: false)
     weak var delegate: BufferToMetalDelegate?
     @MainActor
     var bounds: CGRect {
@@ -443,13 +443,13 @@ actor PreviewViewRender: RendererDelegate {
     }
 #endif
     
-    private var rtcVideoCaptureWrapper: RTCVideoCaptureWrapper?
-    func setCapture(_ rtcVideoCaptureWrapper: RTCVideoCaptureWrapper?) {
+    private var rtcVideoCaptureWrapper: EngineVideoCaptureWrapper?
+    func setCapture(_ rtcVideoCaptureWrapper: EngineVideoCaptureWrapper?) {
         self.rtcVideoCaptureWrapper = rtcVideoCaptureWrapper
         if rtcVideoCaptureWrapper != nil {
-            self.logger.log(level: .info, message: "✅ Bound RTCVideoCaptureWrapper (WebRTC capture injection enabled)")
+            self.logger.log(level: .info, message: "✅ Bound EngineVideoCaptureWrapper (WebRTC capture injection enabled)")
         } else {
-            self.logger.log(level: .info, message: "⛔️ Unbound RTCVideoCaptureWrapper (WebRTC capture injection disabled)")
+            self.logger.log(level: .info, message: "⛔️ Unbound EngineVideoCaptureWrapper (WebRTC capture injection disabled)")
         }
     }
 
@@ -505,7 +505,7 @@ actor PreviewViewRender: RendererDelegate {
             }
         }
 
-        var rtcRotation: RTCVideoRotation {
+        var rtcRotation: EngineVideoRotation {
             switch self {
             case .portrait:
                 return ._0
@@ -697,8 +697,8 @@ actor PreviewViewRender: RendererDelegate {
     }
 
     @MainActor
-    func handleOrientation(connection: AVCaptureConnection, rtcVideoRotation: RTCVideoRotation? = nil) -> RTCVideoRotation? {
-        func setVideoRotation(for connection: AVCaptureConnection, rotation: VideoRotation) -> RTCVideoRotation? {
+    func handleOrientation(connection: AVCaptureConnection, rtcVideoRotation: EngineVideoRotation? = nil) -> EngineVideoRotation? {
+        func setVideoRotation(for connection: AVCaptureConnection, rotation: VideoRotation) -> EngineVideoRotation? {
             let angle = rotation.angle
             if connection.isVideoRotationAngleSupported(angle) {
                 connection.videoRotationAngle = angle
@@ -759,7 +759,7 @@ actor PreviewViewRender: RendererDelegate {
 
     private func handleOutputStream(_ packet: CaptureOutputWrapper.CaptureOutputPacket?, ciContext: CIContext) async throws {
         if let packet = packet {
-            var rtcRotation: RTCVideoRotation = ._0
+            var rtcRotation: EngineVideoRotation = ._0
 #if os(iOS)
             if let rotation = await handleOrientation(connection: packet.connection, rtcVideoRotation: packet.rtcVideoRotation) {
                 rtcRotation = rotation

@@ -314,9 +314,9 @@ struct RTCSessionStateHandlingTests {
         case peerConnectionCreationFailed
     }
 
-    private func makePeerConnectionForStateOrderingTest() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnectionForStateOrderingTest() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw PrePcStateStreamTestError.peerConnectionCreationFailed
         }
@@ -346,7 +346,7 @@ struct RTCSessionStateHandlingTests {
         )
         let (notifStream, notifCont) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         _ = notifStream
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: sharedId,
             logger: NeedleTailLogger("[test]"),
             continuation: notifCont

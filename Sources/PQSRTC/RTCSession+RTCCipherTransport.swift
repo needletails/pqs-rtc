@@ -739,8 +739,8 @@ extension RTCSession {
 
 #if !os(Android)
     enum TrackKind: Sendable {
-        case videoSender(RTCRtpSender), videoReceiver(RTCRtpReceiver), audioSender(RTCRtpSender), audioReceiver(RTCRtpReceiver)
-        case screenSender(RTCRtpSender), screenReceiver(RTCRtpReceiver)
+        case videoSender(EngineMediaSender), videoReceiver(EngineMediaReceiver), audioSender(EngineMediaSender), audioReceiver(EngineMediaReceiver)
+        case screenSender(EngineMediaSender), screenReceiver(EngineMediaReceiver)
     }
 
     private func provisionedFrameKeyParticipantId(matching participantId: String) -> String? {
@@ -780,7 +780,7 @@ extension RTCSession {
         }
     }
 
-    private func enableAppleFrameCryptor(_ cryptor: RTCFrameCryptor, participantId: String) {
+    private func enableAppleFrameCryptor(_ cryptor: EngineFrameCryptor, participantId: String) {
         cryptor.delegate = frameCryptorDelegate
         cryptor.keyIndex = appleFrameCryptorKeyIndex(for: participantId)
         cryptor.enabled = true
@@ -789,7 +789,7 @@ extension RTCSession {
 #if !os(Android)
     /// Keeps SFU remote audio muted at the WebRTC track until FrameCryptor is bound. Without this,
     /// encrypted RTP reaches the decoder during renegotiation and sounds like garbled noise.
-    func holdAppleRemoteSfuAudioTrackUntilCryptorBound(_ track: RTCAudioTrack) {
+    func holdAppleRemoteSfuAudioTrackUntilCryptorBound(_ track: EngineAudioTrack) {
         guard track.readyState != .ended else { return }
         track.isEnabled = false
     }
@@ -818,7 +818,7 @@ extension RTCSession {
         }
         for transceiver in connection.peerConnection.transceivers where transceiver.mediaType == .audio {
             guard transceiver.sender.track == nil,
-                  let track = transceiver.receiver.track as? RTCAudioTrack,
+                  let track = transceiver.receiver.track as? EngineAudioTrack,
                   track.trackId == trackId,
                   track.readyState != .ended
             else { continue }
@@ -828,15 +828,15 @@ extension RTCSession {
     }
 
     /// Audio FrameCryptor reuse follows the stable track id. Video still requires a live
-    /// `RTCRtpReceiver` identity; audio must not mute on wrapper rotation or video-start
+    /// `EngineMediaReceiver` identity; audio must not mute on wrapper rotation or video-start
     /// offers chirp playout (`Upgraded SFU audio mapping` with identical track ids).
     private func appleAudioReceiverCryptorBindingTargetsLiveReceiver(
-        _ binding: RTCReceiverCryptorBinding,
+        _ binding: EngineReceiverCryptorBinding,
         connection: RTCConnection
     ) -> Bool {
         for transceiver in connection.peerConnection.transceivers where transceiver.mediaType == .audio {
             guard transceiver.sender.track == nil,
-                  let track = transceiver.receiver.track as? RTCAudioTrack,
+                  let track = transceiver.receiver.track as? EngineAudioTrack,
                   track.readyState != .ended
             else { continue }
             if Self.shouldReuseAudioReceiverFrameCryptorByStableTrack(
@@ -872,7 +872,7 @@ extension RTCSession {
     func syncAppleRemoteSfuAudioTrackPlayback(
         connection: RTCConnection,
         participantId: String,
-        track: RTCAudioTrack
+        track: EngineAudioTrack
     ) {
         guard track.readyState != .ended else { return }
         if appleRemoteSfuAudioReceiverCryptorIsBound(
@@ -917,7 +917,7 @@ extension RTCSession {
         )
         for transceiver in connection.peerConnection.transceivers where transceiver.mediaType == .audio {
             guard transceiver.sender.track == nil,
-                  let track = transceiver.receiver.track as? RTCAudioTrack,
+                  let track = transceiver.receiver.track as? EngineAudioTrack,
                   track.readyState != .ended,
                   !cryptorBoundTrackIds.contains(track.trackId)
             else { continue }
@@ -1010,11 +1010,11 @@ extension RTCSession {
     }
 
     private func appleReceiverCryptorBinding(
-        receiver: RTCRtpReceiver,
+        receiver: EngineMediaReceiver,
         participantId: String,
         mediaKind: String,
         connectionId: String
-    ) -> RTCReceiverCryptorBinding? {
+    ) -> EngineReceiverCryptorBinding? {
         let participant = participantId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !participant.isEmpty else {
             logger.log(
@@ -1049,14 +1049,14 @@ extension RTCSession {
             return nil
         }
 
-        return RTCReceiverCryptorBinding(
+        return EngineReceiverCryptorBinding(
             participantId: participant,
             trackId: trackId,
             receiverId: String(describing: ObjectIdentifier(receiver))
         )
     }
 
-    private func disableAppleFrameCryptor(_ cryptor: RTCFrameCryptor?) {
+    private func disableAppleFrameCryptor(_ cryptor: EngineFrameCryptor?) {
         cryptor?.enabled = false
         cryptor?.delegate = nil
     }
@@ -1114,11 +1114,11 @@ extension RTCSession {
 #endif
     }
 
-    private func resolveLiveAppleScreenRtpSender(in connection: RTCConnection) -> RTCRtpSender? {
+    private func resolveLiveAppleScreenRtpSender(in connection: RTCConnection) -> EngineMediaSender? {
         guard let localScreenTrack = connection.localScreenTrack else { return nil }
         let localTrackId = localScreenTrack.trackId
         return connection.peerConnection.senders.first {
-            $0.track?.kind == kRTCMediaStreamTrackKindVideo
+            $0.track?.kind == kEngineMediaTrackKindVideo
                 && $0.track?.trackId == localTrackId
         }
     }
@@ -1130,7 +1130,7 @@ extension RTCSession {
 
         let trackId = screenSender.track?.trackId ?? ""
         let senderId = String(describing: ObjectIdentifier(screenSender))
-        let binding = RTCSenderCryptorBinding(trackId: trackId, senderId: senderId)
+        let binding = EngineSenderCryptorBinding(trackId: trackId, senderId: senderId)
 
         if let existing = conn.screenSenderCryptor,
            conn.screenSenderCryptorBinding == binding {
@@ -1166,8 +1166,8 @@ extension RTCSession {
     }
 
     private func shouldReuseReceiverFrameCryptor(
-        existingBinding: RTCReceiverCryptorBinding,
-        newBinding: RTCReceiverCryptorBinding
+        existingBinding: EngineReceiverCryptorBinding,
+        newBinding: EngineReceiverCryptorBinding
     ) -> Bool {
         Self.shouldReuseReceiverFrameCryptorBinding(
             existingTrackId: existingBinding.trackId,
@@ -1195,7 +1195,7 @@ extension RTCSession {
         !existingTrackId.isEmpty && existingTrackId == newTrackId
     }
 
-    /// Apple SFU audio reconcile must not treat a new `RTCAudioTrack` wrapper as a new leg
+    /// Apple SFU audio reconcile must not treat a new `EngineAudioTrack` wrapper as a new leg
     /// when the advertised msid is unchanged. That path mutes, drops the live cryptor, then
     /// defers recreate until the answer — the click at `startRendering`.
     internal static func shouldUpgradeAppleSfuAudioMapping(
@@ -1206,8 +1206,8 @@ extension RTCSession {
     }
 
     private func receiverFrameCryptorRebindReason(
-        existingBinding: RTCReceiverCryptorBinding,
-        newBinding: RTCReceiverCryptorBinding
+        existingBinding: EngineReceiverCryptorBinding,
+        newBinding: EngineReceiverCryptorBinding
     ) -> String {
         var reasons: [String] = []
         if existingBinding.trackId != newBinding.trackId {
@@ -1222,8 +1222,8 @@ extension RTCSession {
     private func logReceiverFrameCryptorRebind(
         kind: String,
         connectionId: String,
-        existingBinding: RTCReceiverCryptorBinding,
-        newBinding: RTCReceiverCryptorBinding
+        existingBinding: EngineReceiverCryptorBinding,
+        newBinding: EngineReceiverCryptorBinding
     ) {
         logger.log(
             level: .info,
@@ -1232,8 +1232,8 @@ extension RTCSession {
 
     private func prepareVideoReceiverCryptorSlot(
         connection: inout RTCConnection,
-        binding: RTCReceiverCryptorBinding
-    ) -> RTCFrameCryptor? {
+        binding: EngineReceiverCryptorBinding
+    ) -> EngineFrameCryptor? {
         let participantId = binding.participantId
         if let existingBinding = connection.videoReceiverCryptorBindingsByParticipantId[participantId] {
             if let existing = connection.videoReceiverCryptorsByParticipantId[participantId],
@@ -1286,8 +1286,8 @@ extension RTCSession {
 
     private func prepareAudioReceiverCryptorSlot(
         connection: inout RTCConnection,
-        binding: RTCReceiverCryptorBinding
-    ) -> RTCFrameCryptor? {
+        binding: EngineReceiverCryptorBinding
+    ) -> EngineFrameCryptor? {
         let participantId = binding.participantId
         if let existingBinding = connection.audioReceiverCryptorBindingsByParticipantId[participantId] {
             if let existing = connection.audioReceiverCryptorsByParticipantId[participantId],
@@ -1343,8 +1343,8 @@ extension RTCSession {
 
     private func prepareScreenReceiverCryptorSlot(
         connection: inout RTCConnection,
-        binding: RTCReceiverCryptorBinding
-    ) -> RTCFrameCryptor? {
+        binding: EngineReceiverCryptorBinding
+    ) -> EngineFrameCryptor? {
         let participantId = binding.participantId
         if let existingBinding = connection.screenReceiverCryptorBindingsByParticipantId[participantId] {
             if let existing = connection.screenReceiverCryptorsByParticipantId[participantId],
@@ -1561,7 +1561,7 @@ extension RTCSession {
             connectionLocalParticipantId: connection.localParticipantId)
         switch kind {
         case .videoSender(let sender):
-            let videoFrameCryptor = RTCFrameCryptor(
+            let videoFrameCryptor = EngineFrameCryptor(
                 factory: Self.factory,
                 rtpSender: sender,
                 participantId: localSenderParticipantId,
@@ -1607,7 +1607,7 @@ extension RTCSession {
                 return
             }
 
-            let videoFrameCryptor = RTCFrameCryptor(
+            let videoFrameCryptor = EngineFrameCryptor(
                 factory: Self.factory,
                 rtpReceiver: receiver,
                 participantId: binding.participantId,
@@ -1628,7 +1628,7 @@ extension RTCSession {
                 message: "Created receiver FrameCryptor kind=video participantId=\(binding.participantId) connId=\(connection.id) trackId=\(binding.trackId) receiverId=\(binding.receiverId) keyIndex=\(appleFrameCryptorKeyIndex(for: binding.participantId))")
 
         case .audioSender(let sender):
-            let audioCryptor = RTCFrameCryptor(
+            let audioCryptor = EngineFrameCryptor(
                 factory: Self.factory,
                 rtpSender: sender,
                 participantId: localSenderParticipantId,
@@ -1679,7 +1679,7 @@ extension RTCSession {
                 return
             }
 
-            let audioCryptor = RTCFrameCryptor(
+            let audioCryptor = EngineFrameCryptor(
                 factory: Self.factory,
                 rtpReceiver: receiver,
                 participantId: binding.participantId,
@@ -1704,7 +1704,7 @@ extension RTCSession {
                 level: .info,
                 message: "Created receiver FrameCryptor kind=audio participantId=\(binding.participantId) connId=\(connection.id) trackId=\(binding.trackId) receiverId=\(binding.receiverId) keyIndex=\(appleFrameCryptorKeyIndex(for: binding.participantId))")
         case .screenSender(let sender):
-            let screenCryptor = RTCFrameCryptor(
+            let screenCryptor = EngineFrameCryptor(
                 factory: Self.factory,
                 rtpSender: sender,
                 participantId: localSenderParticipantId,
@@ -1723,7 +1723,7 @@ extension RTCSession {
             enableAppleFrameCryptor(screenCryptor, participantId: localSenderParticipantId)
             connection.screenSenderCryptor = screenCryptor
             if let trackId = sender.track?.trackId {
-                connection.screenSenderCryptorBinding = RTCSenderCryptorBinding(
+                connection.screenSenderCryptorBinding = EngineSenderCryptorBinding(
                     trackId: trackId,
                     senderId: String(describing: ObjectIdentifier(sender))
                 )
@@ -1760,7 +1760,7 @@ extension RTCSession {
                 return
             }
 
-            let screenCryptor = RTCFrameCryptor(
+            let screenCryptor = EngineFrameCryptor(
                 factory: Self.factory,
                 rtpReceiver: receiver,
                 participantId: binding.participantId,
@@ -1785,7 +1785,7 @@ extension RTCSession {
     /// Stops outbound media and surfaces an E2EE failure so swallowing callers cannot leak plaintext (C2).
     private func failClosedSenderEncryption(
         connection: RTCConnection,
-        sender: RTCRtpSender?,
+        sender: EngineMediaSender?,
         mediaKind: String,
         reason: String
     ) async throws -> Never {
@@ -1821,7 +1821,7 @@ extension RTCSession {
     private func markSenderEncryptionReady(
         connection: inout RTCConnection,
         mediaKind: String,
-        sender: RTCRtpSender
+        sender: EngineMediaSender
     ) async {
         let normalizedId = connection.id.normalizedConnectionId
         let wasFailed = e2eeSenderFailedConnectionIds.contains(normalizedId)
@@ -2197,7 +2197,7 @@ extension RTCSession {
             }
 
             // Android mirrors this with `createReceiverEncryptedFrame` in the branch below. On Apple we
-            // only inject into `RTCFrameCryptorKeyProvider` here; if RTP receivers were bound before
+            // only inject into `EngineFrameCryptorKeyProvider` here; if RTP receivers were bound before
             // the receive key existed, receiver cryptors may never decrypt. Reattach for 1:1 SFU and
             // direct (non-SFU-group) calls only — multi-party group PCs share `videoFrameCryptor`
             // slots across peers and need a narrower fix than blind rebind.
@@ -2681,8 +2681,8 @@ extension RTCSession {
             let remoteTrackOwner = remoteTrackOwnerParticipantId(connection: connection, call: call)
 
 #if !os(Android)
-            let hasVideoReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kRTCMediaStreamTrackKindVideo }
-            let hasAudioReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kRTCMediaStreamTrackKindAudio }
+            let hasVideoReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kEngineMediaTrackKindVideo }
+            let hasAudioReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kEngineMediaTrackKindAudio }
             logger.log(level: .info, message: "\(hasVideoReceiver ? "Has video receiver" : "Missing video receiver") \(hasAudioReceiver ? "Has audio receiver" : "Missing audio receiver")")
 
             let norm = connection.id.trimmingCharacters(in: .whitespacesAndNewlines).normalizedConnectionId
@@ -2808,8 +2808,8 @@ extension RTCSession {
         guard !norm.isEmpty else { return }
         guard pendingAppleDeferredReceiveFrameKeyContextByNormalizedConnectionId[norm] != nil else { return }
         guard let connection = await connectionManager.findConnection(with: connectionId) else { return }
-        let hasVideoReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kRTCMediaStreamTrackKindVideo }
-        let hasAudioReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kRTCMediaStreamTrackKindAudio }
+        let hasVideoReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kEngineMediaTrackKindVideo }
+        let hasAudioReceiver = connection.peerConnection.receivers.contains { $0.track?.kind == kEngineMediaTrackKindAudio }
         guard hasVideoReceiver || hasAudioReceiver else { return }
         guard let ciphertext = await keyManager.fetchCiphertext(connectionId: connection.id), !ciphertext.isEmpty else { return }
         guard let ctx = pendingAppleDeferredReceiveFrameKeyContextByNormalizedConnectionId[norm] else { return }

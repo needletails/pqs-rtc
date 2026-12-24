@@ -82,7 +82,7 @@ extension RTCSession {
             throw AudioError.connectionNotFound(normalizedId)
         }
 #if !os(Android)
-        await setTrackEnabled(RTCAudioTrack.self, isEnabled: isEnabled, with: connection)
+        await setTrackEnabled(EngineAudioTrack.self, isEnabled: isEnabled, with: connection)
 #elseif os(Android)
         self.rtcClient.setAudioEnabled(isEnabled)
 #endif
@@ -118,11 +118,11 @@ extension RTCSession {
 
 #if !os(Android)
     /// Creates an audio track with proper error handling and validation
-    /// - Returns: The created RTCAudioTrack
+    /// - Returns: The created EngineAudioTrack
     /// - Throws: AudioError if creation fails
-    func createAudioTrack(with connection: RTCConnection) throws -> RTCAudioTrack {
+    func createAudioTrack(with connection: RTCConnection) throws -> EngineAudioTrack {
         logger.log(level: .info, message: "Creating local audio track for connection: \(connection.id)")
-        let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let audioConstraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let audioSource = RTCSession.factory.audioSource(with: audioConstraints)
         // IMPORTANT (SFU + E2EE):
         // Track IDs must be unique per sender. Using only `connection.id` (room id) causes the SFU
@@ -342,14 +342,14 @@ extension RTCSession {
     }
 
     nonisolated func pinWebRTCAudioConfiguration(mode: AVAudioSession.Mode) {
-        let config = RTCAudioSessionConfiguration.webRTC()
+        let config = EngineAudioSessionConfiguration.webRTC()
         config.category = AVAudioSession.Category.playAndRecord.rawValue
         config.mode = mode.rawValue
         var options = config.categoryOptions
         options.remove(.defaultToSpeaker)
         options.insert(.allowBluetoothHFP)
         config.categoryOptions = options
-        RTCAudioSessionConfiguration.setWebRTC(config)
+        EngineAudioSessionConfiguration.setWebRTC(config)
     }
 
     public nonisolated static func currentRouteHasExternalCallOutput() -> Bool {
@@ -455,7 +455,7 @@ extension RTCSession {
     ///
     /// CallKit activates the audio, so this never does.
     public static func prepareAudioCategoryForAnswer(hasVideo: Bool) throws {
-        let audioSession = RTCAudioSession.sharedInstance()
+        let audioSession = EngineAudioSession.sharedInstance()
         audioSession.lockForConfiguration()
         defer { audioSession.unlockForConfiguration() }
 
@@ -466,11 +466,11 @@ extension RTCSession {
         desiredOptions.remove(.defaultToSpeaker)
         desiredOptions.insert(.allowBluetoothHFP)
 
-        let configuration = RTCAudioSessionConfiguration.webRTC()
+        let configuration = EngineAudioSessionConfiguration.webRTC()
         configuration.category = desiredCategory.rawValue
         configuration.mode = mode.rawValue
         configuration.categoryOptions = desiredOptions
-        RTCAudioSessionConfiguration.setWebRTC(configuration)
+        EngineAudioSessionConfiguration.setWebRTC(configuration)
 
         let categoryNeedsUpdate = audioSession.category != desiredCategory.rawValue
         let modeNeedsUpdate = audioSession.mode != mode.rawValue

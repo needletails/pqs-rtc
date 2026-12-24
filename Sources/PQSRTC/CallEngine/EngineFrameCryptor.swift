@@ -1,5 +1,5 @@
 //
-//  RTCFrameCryptor.swift
+//  EngineFrameCryptor.swift
 //  pqs-rtc
 //
 //  Copyright (c) 2026 NeedleTails Organization.
@@ -20,7 +20,7 @@ import SwiftRTC
 
 // Frame encryption: SwiftRTC's SFrame cryptors (RFC 9605) under the names `RTCSession` uses.
 
-enum RTCFrameCryptorState: Int, Sendable {
+enum EngineFrameCryptorState: Int, Sendable {
     case new, ok, encryptionFailed, decryptionFailed, missingKey, keyRatcheted, internalError
 
     fileprivate init(_ state: FrameCryptor.State) {
@@ -35,16 +35,16 @@ enum RTCFrameCryptorState: Int, Sendable {
     }
 }
 
-enum RTCCryptorAlgorithm: Sendable {
+enum EngineCryptorAlgorithm: Sendable {
     case aesGcm
 }
 
-protocol RTCFrameCryptorDelegate: AnyObject, Sendable {
-    func frameCryptor(_ frameCryptor: RTCFrameCryptor, didStateChangeWithParticipantId participantId: String, with stateChanged: RTCFrameCryptorState)
+protocol EngineFrameCryptorDelegate: AnyObject, Sendable {
+    func frameCryptor(_ frameCryptor: EngineFrameCryptor, didStateChangeWithParticipantId participantId: String, with stateChanged: EngineFrameCryptorState)
 }
 
 /// The frame keys of a call: a ring of numbered keys per participant, and a shared one.
-final class RTCFrameCryptorKeyProvider: Sendable {
+final class EngineFrameCryptorKeyProvider: Sendable {
     /// What every connection and cryptor of a call seals with.
     static let cipherSuite = SFrameCipherSuite.aes256GCMSHA512
 
@@ -108,28 +108,28 @@ final class RTCFrameCryptorKeyProvider: Sendable {
 
 /// Seals what one sender sends, or opens what one receiver receives, with a participant's
 /// keys. A new one on the same sender or receiver takes the place of the old.
-final class RTCFrameCryptor: NSObject, @unchecked Sendable {
+final class EngineFrameCryptor: NSObject, @unchecked Sendable {
     let participantId: String
     private let engine: FrameCryptor
     private let observed = Mutex((delegate: WeakDelegate(), reports: Task<Void, Never>?.none))
 
     private struct WeakDelegate {
-        weak var value: (any RTCFrameCryptorDelegate)?
+        weak var value: (any EngineFrameCryptorDelegate)?
     }
 
-    convenience init?(factory: RTCPeerConnectionFactory, rtpSender: RTCRtpSender, participantId: String,
-                      algorithm: RTCCryptorAlgorithm, keyProvider: RTCFrameCryptorKeyProvider) {
+    convenience init?(factory: EnginePeerConnectionFactory, rtpSender: EngineMediaSender, participantId: String,
+                      algorithm: EngineCryptorAlgorithm, keyProvider: EngineFrameCryptorKeyProvider) {
         self.init(.sender, participantId, keyProvider)
         rtpSender.cryptor.set(engine)
     }
 
-    convenience init?(factory: RTCPeerConnectionFactory, rtpReceiver: RTCRtpReceiver, participantId: String,
-                      algorithm: RTCCryptorAlgorithm, keyProvider: RTCFrameCryptorKeyProvider) {
+    convenience init?(factory: EnginePeerConnectionFactory, rtpReceiver: EngineMediaReceiver, participantId: String,
+                      algorithm: EngineCryptorAlgorithm, keyProvider: EngineFrameCryptorKeyProvider) {
         self.init(.receiver, participantId, keyProvider)
         rtpReceiver.cryptor.set(engine)
     }
 
-    private init(_ side: FrameCryptor.Side, _ participantId: String, _ keyProvider: RTCFrameCryptorKeyProvider) {
+    private init(_ side: FrameCryptor.Side, _ participantId: String, _ keyProvider: EngineFrameCryptorKeyProvider) {
         self.participantId = participantId
         engine = FrameCryptor(side, participant: participantId, keyProvider: keyProvider.engine, isEnabled: false)
         super.init()
@@ -137,7 +137,7 @@ final class RTCFrameCryptor: NSObject, @unchecked Sendable {
         let reports = Task { [weak self] in
             for await state in changes {
                 guard let self else { return }
-                self.delegate?.frameCryptor(self, didStateChangeWithParticipantId: participantId, with: RTCFrameCryptorState(state))
+                self.delegate?.frameCryptor(self, didStateChangeWithParticipantId: participantId, with: EngineFrameCryptorState(state))
             }
         }
         observed.withLock { $0.reports = reports }
@@ -145,7 +145,7 @@ final class RTCFrameCryptor: NSObject, @unchecked Sendable {
 
     deinit { observed.withLock { $0.reports?.cancel() } }
 
-    var delegate: (any RTCFrameCryptorDelegate)? {
+    var delegate: (any EngineFrameCryptorDelegate)? {
         get { observed.withLock { $0.delegate.value } }
         set { observed.withLock { $0.delegate.value = newValue } }
     }
@@ -165,7 +165,7 @@ final class RTCFrameCryptor: NSObject, @unchecked Sendable {
 
 /// A sender's or receiver's cryptor. It can be bound before the negotiation gives the side
 /// its transceiver.
-final class RTCCryptorSlot: Sendable {
+final class EngineCryptorSlot: Sendable {
     private let side: FrameCryptor.Side
     private let state = Mutex((cryptor: FrameCryptor?.none, transceiver: Transceiver?.none))
 

@@ -81,8 +81,8 @@ public final class VideoCallViewController: UICollectionViewController {
     private var pipSampleView: SampleCaptureView?
     private var pipSampleRenderer: SampleBufferViewRenderer?
     private var pipVideoCallViewController: AVPictureInPictureVideoCallViewController?
-    /// Strong ref to the PiP-only ``RTCVideoRenderWrapper`` so we can always detach it from the remote track (avoids stacking sinks on repeated PiP attempts).
-    private var pipAuxiliaryRenderWrapper: RTCVideoRenderWrapper?
+    /// Strong ref to the PiP-only ``EngineVideoRenderWrapper`` so we can always detach it from the remote track (avoids stacking sinks on repeated PiP attempts).
+    private var pipAuxiliaryRenderWrapper: EngineVideoRenderWrapper?
     private var pipAuxiliaryConnectionId: String?
     private var pipAuxiliaryParticipantId: String?
     private var pipStartInFlight = false

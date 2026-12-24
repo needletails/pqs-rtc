@@ -66,8 +66,8 @@ struct ScreenShareDuringSfuRenegotiationTests {
 
         var connection = try #require(await session.connectionManager.findConnection(with: sfuRecipientId))
         let clientPC = connection.peerConnection
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        let config = RTCConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
         let sfuPC = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
         defer { sfuPC.close() }
 
@@ -87,7 +87,7 @@ struct ScreenShareDuringSfuRenegotiationTests {
 
         // A new participant publishes; the SFU sends a renegotiation offer. handleRenegotiationOffer
         // has applied it (setRemote) and is suspended before createAnswer.
-        let initBob = RTCRtpTransceiverInit()
+        let initBob = EngineMediaTransceiverOptions()
         initBob.direction = .sendOnly
         initBob.streamIds = ["bob"]
         _ = sfuPC.addTransceiver(of: .audio, init: initBob)
@@ -95,7 +95,7 @@ struct ScreenShareDuringSfuRenegotiationTests {
         try await sfuPC.setLocalDescription(sfuOffer)
         let sfuOfferSdp = sfuOffer.sdp
         _ = try await session.setRemote(
-            sdp: RTCSessionDescription(type: .offer, sdp: sfuOfferSdp),
+            sdp: EngineSessionDescription(type: .offer, sdp: sfuOfferSdp),
             call: connection.call
         )
         #expect(clientPC.signalingState == .haveRemoteOffer)

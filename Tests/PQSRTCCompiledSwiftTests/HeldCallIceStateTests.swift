@@ -61,10 +61,10 @@ struct HeldCallIceStateTests {
         let call = try Call(sharedCommunicationId: connectionId, sender: sender, recipients: [recipient])
 
         let localIdentity = try await KeyManager().generateSenderIdentity(connectionId: connectionId, secretName: "sender")
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let peerConnection = try #require(RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil))
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: connectionId,
             logger: NeedleTailLogger("[test]"),
             continuation: await session.peerConnectionNotificationsContinuation

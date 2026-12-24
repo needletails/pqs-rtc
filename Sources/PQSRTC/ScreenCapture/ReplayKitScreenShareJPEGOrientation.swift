@@ -36,7 +36,7 @@ enum ReplayKitScreenShareJPEGOrientation {
     }
 
 #if !os(Android)
-    static func cgImageOrientation(forWebRTCRotation rotation: RTCVideoRotation) -> CGImagePropertyOrientation? {
+    static func cgImageOrientation(forWebRTCRotation rotation: EngineVideoRotation) -> CGImagePropertyOrientation? {
         switch rotation {
         case ._0:
             return nil
@@ -51,12 +51,12 @@ enum ReplayKitScreenShareJPEGOrientation {
         }
     }
 
-    static func uprightCIImage(_ image: CIImage, webRTCRotation: RTCVideoRotation) -> CIImage {
+    static func uprightCIImage(_ image: CIImage, webRTCRotation: EngineVideoRotation) -> CIImage {
         guard let orientation = cgImageOrientation(forWebRTCRotation: webRTCRotation) else { return image }
         return image.oriented(orientation)
     }
 
-    static func videoRotation(forRawValue rawValue: UInt8) -> RTCVideoRotation {
+    static func videoRotation(forRawValue rawValue: UInt8) -> EngineVideoRotation {
         let orientation = displayOrientation(forReplayKitRawValue: rawValue)
         switch orientation {
         case .up, .upMirrored:
@@ -88,7 +88,7 @@ enum ReplayKitScreenShareJPEGOrientation {
 #if !os(Android)
     static func uprightPixelBuffer(
         from pixelBuffer: CVPixelBuffer,
-        webRTCRotation rotation: RTCVideoRotation,
+        webRTCRotation rotation: EngineVideoRotation,
         context: CIContext
     ) -> CVPixelBuffer? {
         guard rotation != ._0 else { return pixelBuffer }

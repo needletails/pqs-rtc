@@ -11,9 +11,9 @@ struct RTCConnectionManagerTests {
         case peerConnectionCreationFailed
     }
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -33,7 +33,7 @@ struct RTCConnectionManagerTests {
         let (stream, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
         _ = stream // we only need the continuation for wrapper construction
 
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: id,
             logger: NeedleTailLogger("[test]"),
             continuation: continuation

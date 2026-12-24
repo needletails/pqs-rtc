@@ -22,16 +22,16 @@ struct ConferenceUuidReceiverCryptorBindingTests {
     private let connectionId = "conf-5b1f3c2e-7d4a-4c8e-9f60-2a7b8c9d0e1f"
     private let localSecretName = "echo"
 
-    private func makePeerConnection() throws -> RTCPeerConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+    private func makePeerConnection() throws -> EnginePeerConnection {
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
         return pc
     }
 
-    private func makeConnection(peerConnection: RTCPeerConnection) async throws -> RTCConnection {
+    private func makeConnection(peerConnection: EnginePeerConnection) async throws -> RTCConnection {
         let sender = try Call.Participant(secretName: localSecretName, nickname: localSecretName, deviceId: "echo-device")
         var call = try Call(sharedCommunicationId: connectionId, sender: sender, recipients: [])
         call.supportsVideo = true
@@ -42,7 +42,7 @@ struct ConferenceUuidReceiverCryptorBindingTests {
         return RTCConnection(
             id: connectionId,
             peerConnection: peerConnection,
-            delegateWrapper: RTCPeerConnectionDelegateWrapper(
+            delegateWrapper: EnginePeerConnectionDelegateWrapper(
                 connectionId: connectionId,
                 logger: NeedleTailLogger("[ConferenceUuidReceiverCryptorBindingTests]"),
                 continuation: continuation),
@@ -57,8 +57,8 @@ struct ConferenceUuidReceiverCryptorBindingTests {
     /// Negotiates `tracks` (track id, stream id) from a stand-in SFU onto `receiver`.
     private func negotiate(
         _ tracks: [(trackId: String, streamId: String)],
-        onto receiver: RTCPeerConnection
-    ) async throws -> RTCPeerConnection {
+        onto receiver: EnginePeerConnection
+    ) async throws -> EnginePeerConnection {
         let sfu = try makePeerConnection()
         for track in tracks {
             let video = RTCSession.factory.videoTrack(with: RTCSession.factory.videoSource(), trackId: track.trackId)
@@ -66,13 +66,13 @@ struct ConferenceUuidReceiverCryptorBindingTests {
                 throw TestError.negotiationFailed("could not add \(track.trackId)")
             }
         }
-        let noReceive = RTCMediaConstraints(
+        let noReceive = EngineMediaConstraints(
             mandatoryConstraints: ["OfferToReceiveAudio": "false", "OfferToReceiveVideo": "false"],
             optionalConstraints: nil)
         let offer = try await sfu.offer(for: noReceive)
         try await sfu.setLocalDescription(offer)
         try await receiver.setRemoteDescription(offer)
-        let receiveVideo = RTCMediaConstraints(
+        let receiveVideo = EngineMediaConstraints(
             mandatoryConstraints: ["OfferToReceiveAudio": "false", "OfferToReceiveVideo": "true"],
             optionalConstraints: nil)
         let answer = try await receiver.answer(for: receiveVideo)
@@ -99,7 +99,7 @@ struct ConferenceUuidReceiverCryptorBindingTests {
             [(aliceTrackId, "alice"), (placeholderTrackId, placeholderStreamId)],
             onto: peerConnection)
         let aliceReceiver = try #require(peerConnection.receivers.first { $0.track?.trackId == aliceTrackId })
-        let aliceTrack = try #require(aliceReceiver.track as? RTCVideoTrack)
+        let aliceTrack = try #require(aliceReceiver.track as? EngineVideoTrack)
         #expect(peerConnection.receivers.contains { $0.track?.trackId == placeholderTrackId })
 
         var connection = try await makeConnection(peerConnection: peerConnection)

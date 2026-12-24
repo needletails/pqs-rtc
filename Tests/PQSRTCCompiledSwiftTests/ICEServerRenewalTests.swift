@@ -51,7 +51,7 @@ struct ICEServerRenewalTests {
 
     /// `throughServer`: the call's room on the conference server, `#<call id>`, is registered
     /// first, as the app does for group calls and 1:1 calls through the server.
-    private func makeConnection(in session: RTCSession, throughServer: Bool = false) async throws -> RTCConfiguration {
+    private func makeConnection(in session: RTCSession, throughServer: Bool = false) async throws -> EnginePeerConnectionConfiguration {
         let alice = try Call.Participant(secretName: "alice", nickname: "Alice", deviceId: UUID().uuidString)
         let bob = try Call.Participant(secretName: "bob", nickname: "Bob", deviceId: UUID().uuidString)
         let call = try Call(sharedCommunicationId: UUID().uuidString, sender: alice, recipients: [bob], supportsVideo: false, isActive: true)

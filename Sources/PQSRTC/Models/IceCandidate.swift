@@ -43,18 +43,18 @@ enum IceCandidateError: Error, Sendable {
     }
 }
 
-/// A Swift wrapper over `RTCIceCandidate` for easy encoding and decoding.
+/// A Swift wrapper over `EngineIceCandidate` for easy encoding and decoding.
 ///
 /// This struct provides a safe, thread-safe interface for working with WebRTC ICE candidates
 /// in production environments. It includes validation and error handling for robust operation.
 ///
 /// ## Usage
 /// ```swift
-/// // Create from RTCIceCandidate
-/// let rtcCandidate = RTCIceCandidate(sdp: "candidate:...", sdpMLineIndex: 0, sdpMid: "0")
+/// // Create from EngineIceCandidate
+/// let rtcCandidate = EngineIceCandidate(sdp: "candidate:...", sdpMLineIndex: 0, sdpMid: "0")
 /// let candidate = IceCandidate(from: rtcCandidate, id: 1)
 ///
-/// // Convert back to RTCIceCandidate
+/// // Convert back to EngineIceCandidate
 /// let rtcCandidate = candidate.rtcIceCandidate
 /// ```
 ///
@@ -92,7 +92,7 @@ public struct IceCandidate: Codable, Sendable {
     
     
     #if !os(Android)
-    /// Initializes a new instance of `IceCandidate` from an `RTCIceCandidate`.
+    /// Initializes a new instance of `IceCandidate` from an `EngineIceCandidate`.
     ///
     /// Creates a Swift wrapper around the WebRTC ICE candidate with validation
     /// for production safety.
@@ -102,7 +102,7 @@ public struct IceCandidate: Codable, Sendable {
     ///   - id: A unique identifier for this candidate
     ///
     /// - Throws: `IceCandidateError` if the candidate data is invalid
-    init(from iceCandidate: RTCIceCandidate, id: Int) throws {
+    init(from iceCandidate: EngineIceCandidate, id: Int) throws {
         // Validate input parameters for production safety
         guard id >= 0 else {
             throw IceCandidateError.invalidID(id)
@@ -120,19 +120,19 @@ public struct IceCandidate: Codable, Sendable {
         self.sdpMid = iceCandidate.sdpMid?.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
     }
     
-    /// Converts this Swift wrapper back to a WebRTC `RTCIceCandidate`.
+    /// Converts this Swift wrapper back to a WebRTC `EngineIceCandidate`.
     ///
     /// This method safely converts the validated Swift struct back to the WebRTC type
     /// for use in WebRTC operations.
     ///
-    /// - Returns: A `RTCIceCandidate` instance with the same data
-    var rtcIceCandidate: RTCIceCandidate {
+    /// - Returns: A `EngineIceCandidate` instance with the same data
+    var rtcIceCandidate: EngineIceCandidate {
         // Preserve `nil` mid when absent; m-line index is sufficient for many stacks.
         // Using an empty string can cause candidates to be ignored by some implementations.
-        return RTCIceCandidate(sdp: self.sdp, sdpMLineIndex: self.sdpMLineIndex, sdpMid: self.sdpMid)
+        return EngineIceCandidate(sdp: self.sdp, sdpMLineIndex: self.sdpMLineIndex, sdpMid: self.sdpMid)
     }
     #else
-    init(from iceCandidate: RTCIceCandidate, id: Int) throws {
+    init(from iceCandidate: EngineIceCandidate, id: Int) throws {
         // Validate input parameters for production safety
         guard id >= 0 else {
             throw IceCandidateError.invalidID(id)
@@ -150,14 +150,14 @@ public struct IceCandidate: Codable, Sendable {
         self.sdpMid = iceCandidate.sdpMid?.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
     }
     
-    /// Converts this Swift wrapper back to a WebRTC `RTCIceCandidate`.
+    /// Converts this Swift wrapper back to a WebRTC `EngineIceCandidate`.
     ///
     /// This method safely converts the validated Swift struct back to the WebRTC type
     /// for use in WebRTC operations.
     ///
-    /// - Returns: A `RTCIceCandidate` instance with the same data
-    var rtcIceCandidate: RTCIceCandidate {
-        return RTCIceCandidate(sdp: self.sdp, sdpMLineIndex: self.sdpMLineIndex, sdpMid: self.sdpMid ?? "")
+    /// - Returns: A `EngineIceCandidate` instance with the same data
+    var rtcIceCandidate: EngineIceCandidate {
+        return EngineIceCandidate(sdp: self.sdp, sdpMLineIndex: self.sdpMLineIndex, sdpMid: self.sdpMid ?? "")
     }
     #endif
 

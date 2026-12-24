@@ -49,8 +49,8 @@ struct RelayedHandshakeCompleteMergeTests {
     }
 
     private func makeConnection(call: Call) async throws -> RTCConnection {
-        let config = RTCConfiguration()
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let config = EnginePeerConnectionConfiguration()
+        let constraints = EngineMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peerConnection = RTCSession.factory.peerConnection(with: config, constraints: constraints, delegate: nil) else {
             throw TestError.peerConnectionCreationFailed
         }
@@ -59,7 +59,7 @@ struct RelayedHandshakeCompleteMergeTests {
             secretName: "alice"
         )
         let (_, continuation) = AsyncStream<PeerConnectionNotifications?>.makeStream()
-        let delegateWrapper = RTCPeerConnectionDelegateWrapper(
+        let delegateWrapper = EnginePeerConnectionDelegateWrapper(
             connectionId: call.sharedCommunicationId,
             logger: NeedleTailLogger("[RelayedHandshakeCompleteMergeTests]"),
             continuation: continuation
@@ -140,7 +140,7 @@ struct RelayedHandshakeCompleteMergeTests {
         bobCall.signalingIdentityProps = bobProps
         bobCall.frameIdentityProps = bobProps
         bobCall.metadata = try BinaryEncoder().encode(
-            SessionDescription(fromRTC: RTCSessionDescription(type: .offer, sdp: "v=0\r\ns=bob\r\nt=0 0\r\n")))
+            SessionDescription(fromRTC: EngineSessionDescription(type: .offer, sdp: "v=0\r\ns=bob\r\nt=0 0\r\n")))
         #expect(bobCall.id != localCall.id)
 
         let sfuRatchet = MessageRatchet(executor: RatchetExecutor(queue: DispatchQueue(label: "tests.sfu.relayed-handshake")))

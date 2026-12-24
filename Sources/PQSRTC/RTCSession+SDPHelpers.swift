@@ -897,13 +897,13 @@ extension RTCSession {
     /// - Parameters:
     ///   - hasAudio: Whether to include audio
     ///   - hasVideo: Whether to include video
-    /// - Returns: RTCMediaConstraints object
+    /// - Returns: EngineMediaConstraints object
     /// - Throws: SDPHandlerError if constraints are invalid
     private nonisolated func createMediaConstraints(
         hasAudio: Bool,
         hasVideo: Bool,
         iceRestart: Bool = false
-    ) throws -> RTCMediaConstraints {
+    ) throws -> EngineMediaConstraints {
         guard hasAudio || hasVideo else {
             throw SDPHandlerError.invalidConstraints("At least one media type must be enabled")
         }
@@ -911,24 +911,24 @@ extension RTCSession {
         var mandatoryConstraints: [String: String] = [:]
         
         if hasAudio {
-            mandatoryConstraints[kRTCMediaConstraintsOfferToReceiveAudio] = kRTCMediaConstraintsValueTrue
+            mandatoryConstraints[kEngineMediaConstraintsOfferToReceiveAudio] = kEngineMediaConstraintsValueTrue
         }
         
         if hasVideo {
-            mandatoryConstraints[kRTCMediaConstraintsOfferToReceiveVideo] = kRTCMediaConstraintsValueTrue
+            mandatoryConstraints[kEngineMediaConstraintsOfferToReceiveVideo] = kEngineMediaConstraintsValueTrue
         }
 
         if iceRestart {
-            mandatoryConstraints[kRTCMediaConstraintsIceRestart] = kRTCMediaConstraintsValueTrue
+            mandatoryConstraints[kEngineMediaConstraintsIceRestart] = kEngineMediaConstraintsValueTrue
         }
         
         // Optional constraints for better compatibility
         let optionalConstraints: [String: String] = [
-            "DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue,
-            "googDscp": kRTCMediaConstraintsValueTrue
+            "DtlsSrtpKeyAgreement": kEngineMediaConstraintsValueTrue,
+            "googDscp": kEngineMediaConstraintsValueTrue
         ]
         
-        let constraints = RTCMediaConstraints(
+        let constraints = EngineMediaConstraints(
             mandatoryConstraints: mandatoryConstraints,
             optionalConstraints: optionalConstraints
         )
@@ -941,14 +941,14 @@ extension RTCSession {
     ///   - connection: The peer connection to generate offer for
     ///   - hasAudio: Whether to include audio
     ///   - hasVideo: Whether to include video
-    /// - Returns: RTCSessionDescription offer
+    /// - Returns: EngineSessionDescription offer
     /// - Throws: SDPHandlerError if generation fails
     nonisolated func generateSDPOffer(
         for connection: RTCConnection,
         hasAudio: Bool,
         hasVideo: Bool,
         iceRestart: Bool = false
-    ) async throws -> RTCSessionDescription {
+    ) async throws -> EngineSessionDescription {
         do {
             let constraints = try createMediaConstraints(hasAudio: hasAudio, hasVideo: hasVideo, iceRestart: iceRestart)
             
@@ -960,7 +960,7 @@ extension RTCSession {
             let description = try await connection.peerConnection.offer(for: constraints)
             
             self.logger.log(level: .info, message: "Created offer SDP bytes=\(description.sdp.utf8.count)")
-            self.logger.log(level: .info, message: "Apple Platform Offer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
+            self.logger.log(level: .info, message: "Apple Platform Offer SDP summary connection=\(connection.id): \(EngineSdpDiagnostics.summary(description.sdp))")
             
             guard validateSDP(description.sdp) else {
                 throw SDPHandlerError.invalidSDPFormat("Generated SDP failed validation")
@@ -982,13 +982,13 @@ extension RTCSession {
     ///   - connection: The peer connection to generate answer for
     ///   - hasAudio: Whether to include audio
     ///   - hasVideo: Whether to include video
-    /// - Returns: RTCSessionDescription answer
+    /// - Returns: EngineSessionDescription answer
     /// - Throws: SDPHandlerError if generation fails
     nonisolated func generateSDPAnswer(
         for connection: RTCConnection,
         hasAudio: Bool,
         hasVideo: Bool
-    ) async throws -> RTCSessionDescription {
+    ) async throws -> EngineSessionDescription {
         do {
             let constraints = try createMediaConstraints(hasAudio: hasAudio, hasVideo: hasVideo)
             
@@ -997,7 +997,7 @@ extension RTCSession {
             let description = try await connection.peerConnection.answer(for: constraints)
             
             self.logger.log(level: .info, message: "Created answer SDP bytes=\(description.sdp.utf8.count)")
-            self.logger.log(level: .info, message: "Apple Platform Answer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
+            self.logger.log(level: .info, message: "Apple Platform Answer SDP summary connection=\(connection.id): \(EngineSdpDiagnostics.summary(description.sdp))")
             
             guard validateSDP(description.sdp) else {
                 throw SDPHandlerError.invalidSDPFormat("Generated SDP failed validation")
@@ -1015,7 +1015,7 @@ extension RTCSession {
     }
     
     nonisolated func setRemoteSDP(
-        _ sdp: RTCSessionDescription,
+        _ sdp: EngineSessionDescription,
         for connection: RTCConnection
     ) async throws {
         do {
@@ -1024,10 +1024,10 @@ extension RTCSession {
             }
             
             self.logger.log(level: .info, message: "Setting remote SDP for connection: \(connection.id)")
-            self.logger.log(level: .info, message: "Remote SDP summary before set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
+            self.logger.log(level: .info, message: "Remote SDP summary before set connection=\(connection.id): \(EngineSdpDiagnostics.summary(sdp.sdp))")
             try await connection.peerConnection.setRemoteDescription(sdp)
             self.logger.log(level: .info, message: "Set remote SDP bytes=\(sdp.sdp.utf8.count)")
-            self.logger.log(level: .info, message: "Remote SDP summary after set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
+            self.logger.log(level: .info, message: "Remote SDP summary after set connection=\(connection.id): \(EngineSdpDiagnostics.summary(sdp.sdp))")
             await reconcileAppleRemoteParticipantCameraTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
             await reconcileAppleRemoteParticipantAudioTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
             await reconcileAppleRemoteScreenTracksAfterSetRemoteSDP(sdp.sdp, connectionId: connection.id)
@@ -1041,7 +1041,7 @@ extension RTCSession {
                 )
             }
 #endif
-            self.logger.log(level: .info, message: "PeerConnection media graph after setRemoteSDP connection=\(connection.id): \(RTCPeerConnectionMediaDiagnostics.summary(connection.peerConnection))")
+            self.logger.log(level: .info, message: "PeerConnection media graph after setRemoteSDP connection=\(connection.id): \(EnginePeerConnectionMediaDiagnostics.summary(connection.peerConnection))")
             
         } catch let error as SDPHandlerError {
             self.logger.log(level: .error, message: "Failed to set remote SDP: \(error.localizedDescription)")
@@ -1058,16 +1058,16 @@ extension RTCSession {
         for connection: RTCConnection,
         hasAudio: Bool,
         hasVideo: Bool
-    ) async throws -> RTCSessionDescription {
+    ) async throws -> EngineSessionDescription {
         do {
-            let constraints = RTCMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"], optionalConstraints: nil)
+            let constraints = EngineMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"], optionalConstraints: nil)
             self.logger.log(level: .info, message: "Generating SDP offer for connection: \(connection.id)")
             
             let client: AndroidRTCClient = self.rtcClient
 
-            let description: RTCSessionDescription = try await client.createOffer(constraints: constraints)
+            let description: EngineSessionDescription = try await client.createOffer(constraints: constraints)
             
-            self.logger.log(level: .info, message: "Android Offer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
+            self.logger.log(level: .info, message: "Android Offer SDP summary connection=\(connection.id): \(EngineSdpDiagnostics.summary(description.sdp))")
             
             guard validateSDP(description.sdp) else {
                 throw SDPHandlerError.invalidSDPFormat("Generated SDP failed validation")
@@ -1088,16 +1088,16 @@ extension RTCSession {
         for connection: RTCConnection,
         hasAudio: Bool,
         hasVideo: Bool
-    ) async throws -> RTCSessionDescription {
+    ) async throws -> EngineSessionDescription {
         do {
             let client: AndroidRTCClient = self.rtcClient
-            let constraints = RTCMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"], optionalConstraints: nil)
+            let constraints = EngineMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "\(hasAudio)", "OfferToReceiveVideo": "\(hasVideo)"], optionalConstraints: nil)
             
             self.logger.log(level: .info, message: "Generating SDP answer for connection: \(connection.id)")
             
             let description = try await client.createAnswer(constraints: constraints)
             
-            self.logger.log(level: .info, message: "Android Answer SDP summary connection=\(connection.id): \(RTCSdpDiagnostics.summary(description.sdp))")
+            self.logger.log(level: .info, message: "Android Answer SDP summary connection=\(connection.id): \(EngineSdpDiagnostics.summary(description.sdp))")
             
             guard validateSDP(description.sdp) else {
                 throw SDPHandlerError.invalidSDPFormat("Generated SDP failed validation")
@@ -1115,7 +1115,7 @@ extension RTCSession {
     }
     
     nonisolated func setRemoteSDP(
-        _ sdp: RTCSessionDescription,
+        _ sdp: EngineSessionDescription,
         for connection: RTCConnection
     ) async throws {
         do {
@@ -1125,10 +1125,10 @@ extension RTCSession {
             }
             
             self.logger.log(level: .info, message: "Setting remote SDP for connection: \(connection.id)")
-            self.logger.log(level: .info, message: "Remote SDP summary before set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
+            self.logger.log(level: .info, message: "Remote SDP summary before set connection=\(connection.id): \(EngineSdpDiagnostics.summary(sdp.sdp))")
             try await client.setRemoteDescription(sdp)
             self.logger.log(level: .info, message: "Set remote SDP bytes=\(sdp.sdp.utf8.count)")
-            self.logger.log(level: .info, message: "Remote SDP summary after set connection=\(connection.id): \(RTCSdpDiagnostics.summary(sdp.sdp))")
+            self.logger.log(level: .info, message: "Remote SDP summary after set connection=\(connection.id): \(EngineSdpDiagnostics.summary(sdp.sdp))")
             if sdp.type == .offer {
                 await rememberAndroidRemoteOfferSdp(sdp.sdp, connectionId: connection.id)
             }

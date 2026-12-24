@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import PQSRTC
 
-@Suite("RTCAdaptiveVideoTargets")
-struct RTCAdaptiveVideoTargetsTests {
+@Suite("EngineAdaptiveVideoTargets")
+struct EngineAdaptiveVideoTargetsTests {
     static let profiles = [VideoQualityProfile.low, .standard, .high, .highest].flatMap {
         [$0.adaptiveConfig, $0.sfuAdaptiveConfig(oneToOneSfu: true)]
     }
@@ -13,13 +13,13 @@ struct RTCAdaptiveVideoTargetsTests {
     @Test("The bitrate limit is the profile's, whatever the estimate", arguments: profiles)
     func theBitrateIsLeftToTheEstimate(cfg: VideoQualityProfile.AdaptiveConfig) {
         for estimate in [nil, 60_000, 250_000, 5_000_000] as [Double?] {
-            #expect(RTCAdaptiveVideoTargets.compute(cfg: cfg, availableOutgoingBps: estimate).maxBitrateBps == cfg.maxBitrateBps)
+            #expect(EngineAdaptiveVideoTargets.compute(cfg: cfg, availableOutgoingBps: estimate).maxBitrateBps == cfg.maxBitrateBps)
         }
     }
 
     @Test("A narrow path gets fewer pictures a second", arguments: profiles)
     func picturesASecond(cfg: VideoQualityProfile.AdaptiveConfig) {
-        func rate(_ estimate: Double?) -> Int { RTCAdaptiveVideoTargets.compute(cfg: cfg, availableOutgoingBps: estimate).maxFramerate }
+        func rate(_ estimate: Double?) -> Int { EngineAdaptiveVideoTargets.compute(cfg: cfg, availableOutgoingBps: estimate).maxFramerate }
         let threshold = Double(cfg.highFpsThresholdBps)
         #expect(rate(nil) == cfg.lowFps)
         #expect(rate(threshold - 1) == cfg.lowFps)
