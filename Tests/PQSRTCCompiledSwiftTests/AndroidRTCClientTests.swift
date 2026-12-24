@@ -5,7 +5,7 @@ import Testing
 
 @testable import PQSRTC
 
-#if !os(Android)
+#if !os(Android) && DEBUG // DEBUG: the Mac has this client only in debug builds
 /// The Android call client. It is plain Swift over SwiftRTC, so it runs here as it does on
 /// the device; only the camera and the screen are stand-ins.
 @Suite(.serialized)
