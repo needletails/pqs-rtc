@@ -73,6 +73,19 @@ struct AndroidRTCClientTests {
         #expect(await client.getInboundRemoteVideoCounters() == nil)
     }
 
+    @Test("the microphone's mute is read back, and a retry's reset forgets it")
+    func audioMuteIsReadBack() throws {
+        #expect(client.isAudioEnabled == nil)
+        _ = try connect()
+        try client.prepareAudioSendRecv(id: "a")
+        #expect(client.isAudioEnabled == true)
+        client.setAudioEnabled(false)
+        #expect(client.isAudioEnabled == false)
+        // What a relay rebuild reads before this reset, to mute the connection that follows.
+        client.resetPeerConnectionForRetry()
+        #expect(client.isAudioEnabled == nil)
+    }
+
     // MARK: Camera
 
     @Test("the camera opens only while its track is on, and goes out with the microphone")

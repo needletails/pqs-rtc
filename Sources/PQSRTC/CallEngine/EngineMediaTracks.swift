@@ -14,6 +14,7 @@
 //
 
 import Foundation
+import Logging
 import SwiftRTC
 import Synchronization
 
@@ -189,6 +190,7 @@ final class EngineMediaSender: NSObject, @unchecked Sendable {
         var pictures: AsyncStream<EngineVideoFrame>.Continuation?
         var pump: Task<Void, Never>?
         var video: VideoTrackSender?
+        var saidPictureRefused = false
     }
 
     /// The name the track goes by in descriptions (`a=msid`). It stays when the track is
@@ -307,7 +309,19 @@ final class EngineMediaSender: NSObject, @unchecked Sendable {
         // stay readable.
         try? await video.setLimits(maxBitrate: encoding.maxBitrate, maxFramesPerSecond: encoding.maxFrameRate,
                                    scaleResolutionDownBy: (track as? EngineVideoTrack)?.isScreen == true ? 1 : 0)
-        _ = try? await video.send(picture)
+        do {
+            _ = try await video.send(picture)
+        } catch {
+            // Said once for each sender: a refused picture otherwise leaves no trace.
+            let isFirst = state.withLock { state in
+                defer { state.saidPictureRefused = true }
+                return !state.saidPictureRefused
+            }
+            if isFirst {
+                Logger(label: "[SwiftRTC]", factory: { NeedleTailLogHandler(label: $0) })
+                    .warning("Picture not sent", metadata: ["size": "\(picture.width)x\(picture.height)", "error": "\(error)"])
+            }
+        }
     }
 
     private func send(_ sound: AudioFrame, with audio: AudioTrackSender, on transceiver: Transceiver) async {

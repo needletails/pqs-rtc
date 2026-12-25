@@ -309,8 +309,8 @@ internal class AndroidScreenCapture(
     context: Context,
     shared: EglBase,
     consent: Intent,
-    private val width: Int,
-    private val height: Int,
+    private var width: Int,
+    private var height: Int,
     private val framesPerSecond: Int,
     private val source: Long,
     private val onStopped: () -> Unit,
@@ -326,7 +326,23 @@ internal class AndroidScreenCapture(
             Log.i(TAG, "MediaProjection stopped by system")
             onStopped()
         }
+
+        /**
+         * The phone was turned: the picture takes the screen's new shape, or the screen would be
+         * sent as a band inside the old one. Android 14 and later call this.
+         */
+        override fun onCapturedContentResize(newWidth: Int, newHeight: Int) {
+            if (newWidth == newHeight || width == height || (newWidth > newHeight) == (width > height)) return
+            val turned = width
+            width = height
+            height = turned
+            texture.start(width, height, interval, ::deliver)
+            display?.resize(width, height, 400)
+        }
     }
+    private val interval = 1000L / maxOf(framesPerSecond, 1)
+
+    private fun deliver(picture: VideoFrame) = send(picture.buffer as VideoFrame.TextureBuffer, 0, texture.reader, source)
 
     init {
         try {
@@ -341,9 +357,7 @@ internal class AndroidScreenCapture(
 
     fun start() {
         projection.registerCallback(callback, texture.handler)
-        texture.start(width, height, 1000L / maxOf(framesPerSecond, 1)) {
-            send(it.buffer as VideoFrame.TextureBuffer, 0, texture.reader, source)
-        }
+        texture.start(width, height, interval, ::deliver)
         val surface = Surface(texture.surfaceTexture)
         this.surface = surface
         display = projection.createVirtualDisplay(

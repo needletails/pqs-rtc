@@ -199,6 +199,9 @@ final class AndroidRTCClient: Sendable {
         state.withLock { $0.audio }?.isEnabled = enabled
     }
 
+    /// Nil before the microphone is sent.
+    var isAudioEnabled: Bool? { state.withLock { $0.audio }?.isEnabled }
+
     func setVideoEnabled(_ enabled: Bool) {
         state.withLock { $0.camera }?.track.isEnabled = enabled
     }

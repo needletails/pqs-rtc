@@ -374,6 +374,14 @@ extension RTCSession {
                     RemoteScreenTrackEvent(connectionId: connection.id, participantId: participantId, isActive: false)
                 )
             }
+            if connection.localScreenTrack != nil {
+                // The reset below stops the capture: the app is told the share has ended.
+                notifyLocalScreenShareChanged(isSharing: false)
+            }
+            // A muted microphone stays muted on the connection that replaces this one.
+            if rtcClient.isAudioEnabled == false, !isConnectionFinishingOrEnded(connectionId) {
+                pendingAudioEnabledByConnectionId[connectionId] = false
+            }
             rtcClient.resetPeerConnectionForRetry()
 #else
             connection.peerConnection.delegate = nil

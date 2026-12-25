@@ -43,6 +43,20 @@ struct AndroidLeaveCryptorTests {
         #expect(!iceRetryBody.contains("clearAndroidSessionRemoteAudioResolvedTrackIdsForNewCall()"))
     }
 
+    /// The reset stops the screen capture and makes a new, live microphone track: before it,
+    /// the app is told the share ended and a mute is kept for the connection that follows.
+    @Test("Android relay rebuild reports the ended share and keeps a mute, before the client reset")
+    func androidRelayRebuildReportsShareAndKeepsMute() throws {
+        let ice = try source("Sources/PQSRTC/RTCSession+IceFallback.swift")
+        let body = try SourceContract.sourceBody(of: "discardPeerConnectionAttemptForRetry", in: ice)
+        let android = try #require(body.range(of: "#if os(Android)", options: .backwards))
+        let reset = try #require(body.range(of: "rtcClient.resetPeerConnectionForRetry()"))
+        let beforeReset = body[android.upperBound..<reset.lowerBound]
+        #expect(beforeReset.contains("notifyLocalScreenShareChanged(isSharing: false)"))
+        #expect(beforeReset.contains("rtcClient.isAudioEnabled == false"))
+        #expect(beforeReset.contains("pendingAudioEnabledByConnectionId[connectionId] = false"))
+    }
+
     private func source(_ relativePath: String) throws -> String {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

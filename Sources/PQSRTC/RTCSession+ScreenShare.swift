@@ -1193,13 +1193,14 @@ extension RTCSession {
             || remoteScreenShareParticipantMatches(activeParticipantId, endedParticipantId)
     }
 
-    /// Ends any other participant's active room screen share before this client starts sharing.
+    /// Ends any other participant's active screen share before this client starts sharing.
+    ///
+    /// Every kind of call has one share at a time, a direct call too: starting a share drops
+    /// the screens this side receives, and takes the media section they arrive on.
     func enforceExclusiveScreenShareBeforeStarting(
         connectionId: String,
         connection: RTCConnection
     ) async throws {
-        guard Self.shouldEnforceExclusiveRoomScreenShare(call: connection.call) else { return }
-
         let remoteSharers = activeRemoteScreenShareParticipantIds(connection: connection)
         guard !remoteSharers.isEmpty else { return }
 

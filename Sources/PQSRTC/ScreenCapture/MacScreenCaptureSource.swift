@@ -246,8 +246,10 @@ final class MacScreenCaptureSource: NSObject, @unchecked Sendable {
     }
 
     private func displayPixelSize(for display: SCDisplay) -> CGSize {
-        let pixelWidth = CGDisplayPixelsWide(display.displayID)
-        let pixelHeight = CGDisplayPixelsHigh(display.displayID)
+        // The mode's pixels: `CGDisplayPixelsWide` counts points on a Retina screen.
+        let mode = CGDisplayCopyDisplayMode(display.displayID)
+        let pixelWidth = mode?.pixelWidth ?? CGDisplayPixelsWide(display.displayID)
+        let pixelHeight = mode?.pixelHeight ?? CGDisplayPixelsHigh(display.displayID)
         if pixelWidth > 0, pixelHeight > 0 {
             return CGSize(width: CGFloat(pixelWidth), height: CGFloat(pixelHeight))
         }
