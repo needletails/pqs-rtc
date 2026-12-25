@@ -339,7 +339,18 @@ extension RTCSession {
             connection.screenReceiverCryptorsByParticipantId.removeAll()
             connection.screenReceiverCryptorBindingsByParticipantId.removeAll()
             if connection.localScreenTrack != nil {
+                // The connection that replaces this one carries no share: its capture and its
+                // shared sound end here, as they do when a call ends.
+                await endSystemAudioShareEgressIfNeeded(connectionId: connectionId)
+                if let captureSource = screenCaptureSourceForCurrentPlatform {
+                    await stopPlatformScreenCapture(captureSource)
+                }
                 notifyLocalScreenShareChanged(isSharing: false)
+            }
+            // A muted microphone stays muted on the connection that replaces this one. A call
+            // that is ending gets no such connection, and must leave nothing for the next call.
+            if connection.localAudioTrack?.isEnabled == false, !isConnectionFinishingOrEnded(connectionId) {
+                pendingAudioEnabledByConnectionId[connectionId] = false
             }
             for participantId in connection.remoteScreenTracksByParticipantId.keys {
                 notifyRemoteScreenTrackChanged(
