@@ -21,8 +21,8 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.4"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0"),
         .package(url: "https://github.com/needletails/needletail-algorithms.git", from: "2.0.5"),
-        .package(url: "https://github.com/needletails/double-ratchet-kit.git", from: "5.0.0"),
-        .package(url: "https://github.com/needletails/swift-rtc.git", from: "1.2.1")
+        .package(url: "https://github.com/needletails/double-ratchet-kit.git", from: "5.0.1"),
+        .package(url: "https://github.com/needletails/swift-rtc.git", from: "1.2.2")
     ],
     targets: [
         .target(
